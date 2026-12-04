@@ -63,3 +63,12 @@ $ echo 'e0c4000000' | LEDGER_PROXY_ADDRESS=127.0.0.1 LEDGER_PROXY_PORT=9999 pyth
 ./tools/ledger-live-http-proxy.py &
 DEBUG_COMM_HTTP_PROXY=http://127.0.0.1:9998 ledger-live getAddress -c btc --path "m/49'/0'/0'/0/0" --derivationMode segwit
 ```
+
+## uhid-bridge (hidapi)
+
+On Linux, `tools/uhid-bridge.py` runs as root and creates a `/dev/hidraw*` node through `/dev/uhid`, with Ledger vendor `2c97` and the product ID of `--model` (`nanosp` by default, `nanox`, `stax` or `flex`). It logs one line per APDU and per reply, and exits when the APDU socket closes:
+
+```shell
+sudo modprobe uhid
+sudo env PYTHONPATH=. ./tools/uhid-bridge.py --apdu 127.0.0.1:9999 --serial 0001
+```

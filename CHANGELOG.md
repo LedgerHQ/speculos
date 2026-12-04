@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Tools: `tools/uhid-bridge.py` exposes the APDU port as a USB HID Ledger device on Linux, through `/dev/uhid`
+
 ## [0.27.8] 2026-11-20
 
 ### Fixed
