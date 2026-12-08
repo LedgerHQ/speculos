@@ -153,7 +153,7 @@ void test_ecdsa(cx_curve_t curve, cx_md_t md, const ecdsa_test_vector *tv,
     }
     sig_pt = EC_POINT_new(group);
     pubkey = EC_POINT_new(group);
-    EC_POINT_set_compressed_coordinates_GFp(group, sig_pt, pt_x, y_bit, ctx);
+    EC_POINT_set_compressed_coordinates(group, sig_pt, pt_x, y_bit, ctx);
 
     /* pubkey = sig_pt * ((s * inv_r) % q) - generator * ((hash * inv_r) % q)
      * and EC_POINT_mul(group, result, n, pt, m, ctx) computes generator*n +

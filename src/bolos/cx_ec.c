@@ -1073,12 +1073,22 @@ static int nid_from_curve(cx_curve_t curve)
 }
 
 /* Unexported functions from OpenSSL, in ec/curve25519.c. Dirty hack... */
-int ED25519_sign(uint8_t *out_sig, const uint8_t *message, size_t message_len,
-                 const uint8_t public_key[32], const uint8_t private_key[32]);
-int ED25519_verify(const uint8_t *message, size_t message_len,
-                   const uint8_t signature[64], const uint8_t public_key[32]);
-void ED25519_public_from_private(uint8_t out_public_key[32],
-                                 const uint8_t private_key[32]);
+int ossl_ed25519_public_from_private(OSSL_LIB_CTX *ctx,
+                                     uint8_t out_public_key[32],
+                                     const uint8_t private_key[32],
+                                     const char *propq);
+int ossl_ed25519_sign(uint8_t *out_sig, const uint8_t *tbs, size_t tbs_len,
+                      const uint8_t public_key[32],
+                      const uint8_t private_key[32], const uint8_t dom2flag,
+                      const uint8_t phflag, const uint8_t csflag,
+                      const uint8_t *context, size_t context_len,
+                      OSSL_LIB_CTX *libctx, const char *propq);
+int ossl_ed25519_verify(const uint8_t *tbs, size_t tbs_len,
+                        const uint8_t signature[64],
+                        const uint8_t public_key[32], const uint8_t dom2flag,
+                        const uint8_t phflag, const uint8_t csflag,
+                        const uint8_t *context, size_t context_len,
+                        OSSL_LIB_CTX *libctx, const char *propq);
 
 int sys_cx_eddsa_get_public_key(const cx_ecfp_private_key_t *pv_key,
                                 cx_md_t hashID, cx_ecfp_public_key_t *pu_key)
@@ -1135,8 +1145,11 @@ int sys_cx_eddsa_sign(const cx_ecfp_private_key_t *pvkey,
   if (pvkey->curve != CX_CURVE_Ed25519 || pvkey->d_len != 32) {
     return -1;
   }
-  ED25519_public_from_private(public_key, pvkey->d);
-  if (ED25519_sign(sig, hash, hash_len, public_key, pvkey->d) == 1) {
+  if (ossl_ed25519_public_from_private(NULL, public_key, pvkey->d, NULL) != 1) {
+    return -1;
+  }
+  if (ossl_ed25519_sign(sig, hash, hash_len, public_key, pvkey->d, 0, 0, 0,
+                        NULL, 0, NULL, NULL) == 1) {
     return 64;
   }
   return -1;
@@ -1163,7 +1176,7 @@ int sys_cx_eddsa_verify(const cx_ecfp_public_key_t *pu_key,
     return 0;
   }
 
-  /* pass a compressed key to ED25519_verify */
+  /* pass a compressed key to ossl_ed25519_verify */
   memcpy(&pub, pu_key, sizeof(pub));
   if (pub.W[0] == 0x04) {
     if (sys_cx_edward_compress_point(pub.curve, pub.W, pub.W_len) != 0) {
@@ -1171,7 +1184,8 @@ int sys_cx_eddsa_verify(const cx_ecfp_public_key_t *pu_key,
     }
   }
 
-  return ED25519_verify(hash, hash_len, sig, pub.W + 1);
+  return ossl_ed25519_verify(hash, hash_len, sig, pub.W + 1, 0, 0, 0, NULL, 0,
+                             NULL, NULL);
 }
 
 int sys_cx_ecfp_generate_pair2(cx_curve_t curve,
@@ -1736,19 +1750,19 @@ static int ecdh_simple_compute_key_hack(unsigned char *pout, size_t *poutlen,
   BN_CTX_start(ctx);
   x = BN_CTX_get(ctx);
   if (x == NULL) {
-    ECerr(EC_F_ECDH_SIMPLE_COMPUTE_KEY, ERR_R_MALLOC_FAILURE);
+    ERR_raise(ERR_LIB_EC, ERR_R_MALLOC_FAILURE);
     goto err;
   }
 
   y = BN_CTX_get(ctx);
   if (y == NULL) {
-    ECerr(EC_F_ECDH_SIMPLE_COMPUTE_KEY, ERR_R_MALLOC_FAILURE);
+    ERR_raise(ERR_LIB_EC, ERR_R_MALLOC_FAILURE);
     goto err;
   }
 
   priv_key = EC_KEY_get0_private_key(ecdh);
   if (priv_key == NULL) {
-    ECerr(EC_F_ECDH_SIMPLE_COMPUTE_KEY, EC_R_NO_PRIVATE_VALUE);
+    ERR_raise(ERR_LIB_EC, EC_R_NO_PRIVATE_VALUE);
     goto err;
   }
 
@@ -1758,41 +1772,41 @@ static int ecdh_simple_compute_key_hack(unsigned char *pout, size_t *poutlen,
   if (EC_KEY_get_flags(ecdh) & EC_FLAG_COFACTOR_ECDH) {
     if (!EC_GROUP_get_cofactor(group, x, NULL) ||
         !BN_mul(x, x, priv_key, ctx)) {
-      ECerr(EC_F_ECDH_SIMPLE_COMPUTE_KEY, ERR_R_MALLOC_FAILURE);
+      ERR_raise(ERR_LIB_EC, ERR_R_MALLOC_FAILURE);
       goto err;
     }
     priv_key = x;
   }
 
   if ((tmp = EC_POINT_new(group)) == NULL) {
-    ECerr(EC_F_ECDH_SIMPLE_COMPUTE_KEY, ERR_R_MALLOC_FAILURE);
+    ERR_raise(ERR_LIB_EC, ERR_R_MALLOC_FAILURE);
     goto err;
   }
 
   if (!EC_POINT_mul(group, tmp, NULL, pub_key, priv_key, ctx)) {
-    ECerr(EC_F_ECDH_SIMPLE_COMPUTE_KEY, EC_R_POINT_ARITHMETIC_FAILURE);
+    ERR_raise(ERR_LIB_EC, EC_R_POINT_ARITHMETIC_FAILURE);
     goto err;
   }
 
   if (!EC_POINT_get_affine_coordinates(group, tmp, x, y, ctx)) {
-    ECerr(EC_F_ECDH_SIMPLE_COMPUTE_KEY, EC_R_POINT_ARITHMETIC_FAILURE);
+    ERR_raise(ERR_LIB_EC, EC_R_POINT_ARITHMETIC_FAILURE);
     goto err;
   }
 
   if (*poutlen < (1 + 32 + 32)) {
-    ECerr(EC_F_ECDH_SIMPLE_COMPUTE_KEY, EC_R_INVALID_ARGUMENT);
+    ERR_raise(ERR_LIB_EC, EC_R_INVALID_ARGUMENT);
     goto err;
   }
 
   pout[0] = 0x04;
   xLen = BN_bn2binpad(x, pout + 1, group_size);
   if (xLen < 0) {
-    ECerr(EC_F_ECDH_SIMPLE_COMPUTE_KEY, ERR_R_BN_LIB);
+    ERR_raise(ERR_LIB_EC, ERR_R_BN_LIB);
     goto err;
   }
   yLen = BN_bn2binpad(y, pout + 1 + xLen, group_size);
   if (yLen < 0) {
-    ECerr(EC_F_ECDH_SIMPLE_COMPUTE_KEY, ERR_R_BN_LIB);
+    ERR_raise(ERR_LIB_EC, ERR_R_BN_LIB);
     goto err;
   }
   *poutlen = 1 + xLen + yLen;

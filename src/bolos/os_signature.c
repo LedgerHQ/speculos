@@ -106,8 +106,12 @@ bool cx_ecdsa_internal_verify(const cx_ecfp_public_key_t *key,
   return result;
 }
 
-int ED25519_verify(const uint8_t *message, size_t message_len,
-                   const uint8_t signature[64], const uint8_t public_key[32]);
+int ossl_ed25519_verify(const uint8_t *tbs, size_t tbs_len,
+                        const uint8_t signature[64],
+                        const uint8_t public_key[32], const uint8_t dom2flag,
+                        const uint8_t phflag, const uint8_t csflag,
+                        const uint8_t *context, size_t context_len,
+                        OSSL_LIB_CTX *libctx, const char *propq);
 
 bool cx_eddsa_internal_verify(const cx_ecfp_public_key_t *pu_key,
                               cx_md_t hashID, const unsigned char *hash,
@@ -128,7 +132,7 @@ bool cx_eddsa_internal_verify(const cx_ecfp_public_key_t *pu_key,
     return 0;
   }
 
-  /* pass a compressed key to ED25519_verify */
+  /* pass a compressed key to ossl_ed25519_verify */
   memcpy(&pub, pu_key, sizeof(pub));
   if (pub.W[0] == 0x04) {
     if (sys_cx_edward_compress_point(pub.curve, pub.W, pub.W_len) != 0) {
@@ -136,7 +140,8 @@ bool cx_eddsa_internal_verify(const cx_ecfp_public_key_t *pu_key,
     }
   }
 
-  return ED25519_verify(hash, hash_len, sig, pub.W + 1);
+  return ossl_ed25519_verify(hash, hash_len, sig, pub.W + 1, 0, 0, 0, NULL, 0,
+                             NULL, NULL);
 }
 
 bool cx_verify(cx_sign_algo_t sign_algo, cx_ecfp_public_key_t *public_key,

@@ -1966,7 +1966,7 @@ EC_GROUP *cx_create_generic_curve(cx_curve_t cid)
 
   /* Create the generator */
   if ((NULL == (generator = EC_POINT_new(curve))) ||
-      (1 != EC_POINT_set_affine_coordinates_GFp(curve, generator, x, y, ctx))) {
+      (1 != EC_POINT_set_affine_coordinates(curve, generator, x, y, ctx))) {
     errx(1, "error when creating the generator");
     goto error;
   }
