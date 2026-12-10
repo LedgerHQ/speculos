@@ -71,14 +71,23 @@ jobs:
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
 
-    - name: Build the Speculos docker
+    - name: Build the speculos-builder docker
       uses: docker/build-push-action@v6
       with:
         push: false
-        tags: ledgerhq/speculos:test
+        load: true
+        tags: speculos-builder:local
         context: .
-        file: ./Dockerfiles/Dockerfile
-        outputs: type=docker,dest=/tmp/speculos_image.tar
+        file: ./Dockerfiles/build.Dockerfile
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Build the Speculos docker
+      run: |
+        docker buildx build --builder default --load -f Dockerfiles/Dockerfile \
+          --build-arg BUILDER_IMAGE=speculos-builder:local \
+          -t ledgerhq/speculos:test .
+        docker save ledgerhq/speculos:test -o /tmp/speculos_image.tar
 
     - name: Upload artifact
       uses: actions/upload-artifact@v6
