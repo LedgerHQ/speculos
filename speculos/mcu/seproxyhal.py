@@ -9,6 +9,7 @@ from collections.abc import Callable
 from enum import IntEnum
 from pathlib import Path
 from socket import socket
+from typing import Any
 
 from speculos.observer import BroadcastInterface, TextEvent
 
@@ -288,6 +289,7 @@ class SeProxyHal(IODevice):
         self.current_nbgl_text_line = ""
         self.verbose = verbose
         self.sound = sound
+        self._tunes: dict[str, Any] = {}
 
         self.status_event = threading.Event()
         self.socket_helper = SocketHelper(self._socket, self.status_event)
@@ -336,6 +338,32 @@ class SeProxyHal(IODevice):
     def _cleanup(self, notifier: DisplayNotifier):
         notifier.remove_notifier(self.fileno)
         self.file.close()
+
+    def _play_tune(self, name: str) -> None:
+        """Play a tune wav file through QtMultimedia (needs the Qt event loop)."""
+        from PyQt6.QtCore import QLoggingCategory, QUrl
+        from PyQt6.QtMultimedia import QSoundEffect
+
+        if not self._tunes:
+            # Hide the FFmpeg backend banner; QT_LOGGING_RULES still overrides it.
+            QLoggingCategory.setFilterRules("qt.multimedia.ffmpeg.info=false")
+
+        effect = self._tunes.get(name)
+        if effect is None:
+            wavefile = Path(__file__).parent / "tunes" / f"{name}.wav"
+            if not wavefile.exists():
+                return
+            effect = QSoundEffect()
+            effect.setSource(QUrl.fromLocalFile(str(wavefile)))
+
+            def on_status_changed() -> None:
+                if effect.status() == QSoundEffect.Status.Error:
+                    self.logger.warning(f"Unable to play {wavefile}")
+
+            effect.statusChanged.connect(on_status_changed)
+            # Keep a reference: a collected QSoundEffect stops playing.
+            self._tunes[name] = effect
+        effect.play()
 
     def can_read(self, screen: DisplayNotifier):
         """
@@ -479,18 +507,7 @@ class SeProxyHal(IODevice):
                 if tune_id in TUNES_NAMES:
                     self.logger.info(f"🔊 Play tune: {TUNES_NAMES[tune_id]}")
                     # Play the tune
-                    wavefile = f"{Path(__file__).parent}/tunes/{TUNES_NAMES[tune_id]}.wav"
-                    if Path(wavefile).exists():
-                        # to hide its initialization message
-                        os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
-                        import pygame.mixer
-
-                        try:
-                            pygame.mixer.init()
-                            my_sound = pygame.mixer.Sound(wavefile)
-                            my_sound.play()
-                        except pygame.error as err:
-                            self.logger.warning(f"Unable to play {wavefile}: {err}")
+                    self._play_tune(TUNES_NAMES[tune_id])
                 else:
                     self.logger.warning(f"Unknown tune id: {tune_id}")
 
