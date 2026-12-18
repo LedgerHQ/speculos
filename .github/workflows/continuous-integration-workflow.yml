@@ -15,9 +15,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  PYGAME_HIDE_SUPPORT_PROMPT: 1
-
 jobs:
   build_builder_image:
     name: Build speculos-builder image

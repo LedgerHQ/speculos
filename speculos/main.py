@@ -505,7 +505,7 @@ def main(prog=None) -> int:
         help="Use production public key for PKI",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="Increase verbosity")
-    parser.add_argument("-S", "--sound", action="store_true", help="Activate Tune playing")
+    parser.add_argument("-S", "--sound", action="store_true", help="Activate Tune playing (--display qt only)")
 
     group = parser.add_argument_group("network arguments")
     group.add_argument("--apdu-port", default=9999, type=int, help="ApduServer TCP port")
@@ -668,6 +668,10 @@ def main(prog=None) -> int:
 
     if args.zoom and args.display != "qt":
         logger.error("--zoom can only be used with --display qt")
+        sys.exit(1)
+
+    if args.sound and args.display != "qt":
+        logger.error("--sound can only be used with --display qt")
         sys.exit(1)
 
     if args.keymap and args.display != "text":
