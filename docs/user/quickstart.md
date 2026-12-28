@@ -89,8 +89,8 @@ See [Docker](docker.md) for build-from-source and `docker-compose` setups.
 ## Run it
 
 In every command below, replace `path/to/app.elf` with your own app (see
-[Get an app to run](getting_an_app.md)). The model is auto-detected from recent
-apps; override it with `--model {nanox,nanosp,stax,flex,apex_p}` if needed.
+[Get an app to run](getting_an_app.md)). The model is auto-detected from
+the app: `--model` is deprecated and ignored.
 
 > Just want to check your install with no app of your own? Use the bundled demo:
 > `speculos apps/boil.elf`.

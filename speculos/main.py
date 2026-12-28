@@ -94,18 +94,18 @@ def get_flash_load_size(segments, text_seg):
     return size
 
 
-def get_elf_model(binary: LedgerBinaryApp, default: str | None = None) -> str:
-    """Return the device model an app was built for, or the default one if the app does not tell."""
-    target = binary.sections.target or default
+def get_elf_model(binary: LedgerBinaryApp, path: str) -> str:
+    """Return the device model an app was built for."""
+    target = binary.sections.target
     if target is None:
-        logger.error("Device model not detected from elf. Then it must be specified")
+        logger.error(f"Device model not detected from {path}")
         sys.exit(1)
     try:
         model = Devices.get_by_name(target).name
     except KeyError:
         model = target
     if model not in display.MODELS:
-        logger.error(f"Unsupported model '{model}'")
+        logger.error(f"Unsupported model '{model}' in {path}")
         sys.exit(1)
     return model
 
@@ -452,7 +452,11 @@ def main(prog=None) -> int:
         action="append",
         help="Configure the logger levels (eg. usb:DEBUG), can be specified multiple times",
     )
-    parser.add_argument("-m", "--model", choices=list(display.MODELS.keys()))
+    parser.add_argument(
+        "-m",
+        "--model",
+        help="DEPRECATED and ignored, the device model is detected from the app elf",
+    )
     parser.add_argument(
         "-s",
         "--seed",
@@ -469,13 +473,13 @@ def main(prog=None) -> int:
     parser.add_argument(
         "-u",
         "--usb",
-        default="hid",
-        help="Configure the USB transport protocol, either HID (default) or U2F (DEPRECATED, use `--transport` instead)",
+        type=str.upper,
+        choices=("HID", "U2F", "NFC"),
+        help="Configure the transport protocol (DEPRECATED, use `--transport` instead)",
     )
     parser.add_argument(
         "-T",
         "--transport",
-        default=None,
         choices=("HID", "U2F", "NFC"),
         help="Configure the transport protocol: HID (default), U2F or NFC.",
     )
@@ -556,18 +560,16 @@ def main(prog=None) -> int:
         parser.prog = prog
     args = parser.parse_args()
 
-    if args.model:
-        args.model = args.model.lower()
-
     # Initialize root logging level and handlers and module specific level if requested in command line
     setup_logging(args)
 
-    # Init model and api_level if not specified from app elf metadata
+    # Init model, and api_level if not specified, from app elf metadata
     app_path = getattr(args, "app.elf")
     binary = LedgerBinaryApp(app_path)
-    if not args.model:
-        args.model = get_elf_model(binary)
-        logger.warning(f"Device model detected from metadata: {args.model}")
+    if args.model:
+        logger.warning("--model is deprecated and ignored, the device model is detected from the app elf")
+    args.model = get_elf_model(binary, app_path)
+    logger.warning(f"Device model detected from metadata: {args.model}")
 
     if not args.apiLevel:
         if binary.sections.api_level is not None:
@@ -616,7 +618,7 @@ def main(prog=None) -> int:
     for path in [app_path] + [x.split(":")[1] for x in args.library]:
         binary = LedgerBinaryApp(path)
 
-        elf_model = get_elf_model(binary, default=args.model)
+        elf_model = get_elf_model(binary, path)
         if args.model != elf_model:
             logger.error(f"Invalid model in {path} ({elf_model} vs {args.model})")
             sys.exit(1)
@@ -696,10 +698,9 @@ def main(prog=None) -> int:
     s1.close()
 
     # The `--transport` argument takes precedence over `--usb`
-    if args.transport is not None:
-        transport_type = TransportType[args.transport]
-    else:
-        transport_type = TransportType[args.usb.upper()]
+    if args.usb:
+        logger.warning("--usb is deprecated, please use --transport instead")
+    transport_type = TransportType[args.transport or args.usb or "HID"]
 
     apdu = apdu_server.ApduServer(host="0.0.0.0", port=args.apdu_port)  # noqa: S104
     seph = seproxyhal.SeProxyHal(
