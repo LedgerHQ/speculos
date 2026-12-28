@@ -20,6 +20,7 @@ from .display import FrameBuffer, GraphicLibrary
 
 # This is a copy - original version is in the SDK (tools/rle_custom.py)
 from .rle_custom import RLECustom
+from .struct import is_nano
 
 
 class NbglColor(IntEnum):
@@ -84,7 +85,7 @@ class NBGL(GraphicLibrary):
         area = nbgl_area_t.parse(data)
         self.__assert_area(area)
         # for an unknown reason, partial refreshes are not supported on NanoSP and NanoX
-        if self.model.startswith("nano"):
+        if is_nano(self.model):
             area.x0 = 0
             area.y0 = 0
             area.width = self.SCREEN_WIDTH

@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
+from ledgered.devices import Devices
+
 Pixel = tuple[int, int]
 
 
@@ -10,15 +12,28 @@ class Model:
     screen_size: tuple[int, int]
     box_position: Pixel
     box_size: tuple[int, int]
+    # Colors the screen can display, from black to the lightest one
+    colors: tuple[int, ...]
+    default_zoom: int = 1
 
+
+NANO_COLORS = (0x000000, 0xDDDDDD)
+APEX_COLORS = (0x000000, 0xFFFFFF)
+# 16 levels of gray
+GRAY_COLORS = tuple(level * 0x111111 for level in range(16))
 
 MODELS: dict[str, Model] = {
-    "nanox": Model("Nano X", (128, 64), (5, 5), (10, 10)),
-    "nanosp": Model("Nano SP", (128, 64), (5, 5), (10, 10)),
-    "stax": Model("Stax", (400, 672), (13, 13), (26, 26)),
-    "flex": Model("Flex", (480, 600), (13, 13), (26, 26)),
-    "apex_p": Model("Apex P", (300, 400), (13, 13), (26, 26)),
+    "nanox": Model("Nano X", (128, 64), (5, 5), (10, 10), NANO_COLORS, default_zoom=2),
+    "nanosp": Model("Nano SP", (128, 64), (5, 5), (10, 10), NANO_COLORS, default_zoom=2),
+    "stax": Model("Stax", (400, 672), (13, 13), (26, 26), GRAY_COLORS),
+    "flex": Model("Flex", (480, 600), (13, 13), (26, 26), GRAY_COLORS),
+    "apex_p": Model("Apex P", (300, 400), (13, 13), (26, 26), APEX_COLORS),
 }
+
+
+def is_nano(model: str) -> bool:
+    """Tell whether the model is a Nano, with buttons instead of a touchscreen."""
+    return Devices.get_by_name(model).is_nano
 
 
 @dataclass

@@ -18,7 +18,7 @@ from PIL import Image
 
 from speculos.observer import TextEvent
 
-from .struct import MODELS, DisplayArgs, Pixel, ServerArgs
+from .struct import MODELS, DisplayArgs, Pixel, ServerArgs, is_nano
 
 PixelColorMapping = dict[Pixel, int]
 
@@ -75,13 +75,6 @@ class FrameBuffer:
     """
 
     def __init__(self, model: str):
-        self.COLORS = {
-            "nanox": 0xDDDDDD,
-            "nanosp": 0xDDDDDD,
-            "stax": 0xDDDDDD,
-            "flex": 0xDDDDDD,
-            "apex_p": 0xFFFFFF,
-        }
         self.pixels: PixelColorMapping = {}
         self.screenshot_pixels: PixelColorMapping = {}
         self.screenshot_pixels_lock = Lock()
@@ -98,12 +91,9 @@ class FrameBuffer:
 
     @cache
     def check_color(self, color: int) -> int:
-        # There are only 2 colors on the Nano S+ and the Nano X but the one
-        # passed in argument isn't always valid. Fix it here.
-        if self.model != "stax" and self.model != "flex":
-            if color != 0x000000:
-                color = self.COLORS.get(self.model, color)
-        return color
+        """Return the color if the screen can display it, or else its lightest one."""
+        colors = MODELS[self.model].colors
+        return color if color in colors else colors[-1]
 
     def draw_point(self, x: int, y: int, color: int) -> None:
         self.pixels[(x, y)] = self.check_color(color)
@@ -178,7 +168,7 @@ class FrameBuffer:
             return self._public_screenshot_value
 
     def get_public_screenshot(self) -> bytes:
-        if not self.model.startswith("nano"):
+        if not is_nano(self.model):
             # On touchscreen models, we only make the screenshot public on the RESTFUL api when it is consistent with events
             # On top of this, take_screenshot is time consuming on these models, so we'll do as few as possible
             # We return the value calculated last time update_public_screenshot was called

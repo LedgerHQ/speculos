@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from elftools.elf.elffile import ELFFile
 from ledgered.binary import LedgerBinaryApp
+from ledgered.devices import Devices
 from mnemonic import mnemonic
 
 from .api import ApiRunner, EventsBroadcaster
@@ -25,7 +26,7 @@ from .mcu import automation, display, seproxyhal
 from .mcu.automation_server import AutomationClient, AutomationServer
 from .mcu.button_tcp import FakeButton
 from .mcu.finger_tcp import FakeFinger
-from .mcu.struct import DisplayArgs, ServerArgs
+from .mcu.struct import DisplayArgs, ServerArgs, is_nano
 from .mcu.transport import TransportType
 from .mcu.vnc import VNC
 from .observer import BroadcastInterface
@@ -91,6 +92,22 @@ def get_flash_load_size(segments, text_seg):
         if offset > 0 and offset == seg["p_vaddr"] - text_seg["p_vaddr"]:
             size = max(size, offset + seg["p_filesz"])
     return size
+
+
+def get_elf_model(binary: LedgerBinaryApp, default: str | None = None) -> str:
+    """Return the device model an app was built for, or the default one if the app does not tell."""
+    target = binary.sections.target or default
+    if target is None:
+        logger.error("Device model not detected from elf. Then it must be specified")
+        sys.exit(1)
+    try:
+        model = Devices.get_by_name(target).name
+    except KeyError:
+        model = target
+    if model not in display.MODELS:
+        logger.error(f"Unsupported model '{model}'")
+        sys.exit(1)
+    return model
 
 
 def get_elf_infos(app_path, use_bagl, args):
@@ -549,10 +566,7 @@ def main(prog=None) -> int:
     app_path = getattr(args, "app.elf")
     binary = LedgerBinaryApp(app_path)
     if not args.model:
-        if binary.sections.target is None:
-            logger.error("Device model not detected from elf. Then it must be specified")
-            sys.exit(1)
-        args.model = "nanosp" if binary.sections.target == "nanos2" else binary.sections.target
+        args.model = get_elf_model(binary)
         logger.warning(f"Device model detected from metadata: {args.model}")
 
     if not args.apiLevel:
@@ -602,7 +616,7 @@ def main(prog=None) -> int:
     for path in [app_path] + [x.split(":")[1] for x in args.library]:
         binary = LedgerBinaryApp(path)
 
-        elf_model = ("nanosp" if binary.sections.target == "nanos2" else binary.sections.target) or args.model
+        elf_model = get_elf_model(binary, default=args.model)
         if args.model != elf_model:
             logger.error(f"Invalid model in {path} ({elf_model} vs {args.model})")
             sys.exit(1)
@@ -618,7 +632,7 @@ def main(prog=None) -> int:
     if args.progressive:
         rendering = seproxyhal.RENDER_METHOD.PROGRESSIVE
 
-    if args.display == "text" and args.model not in ["nanox", "nanosp"]:
+    if args.display == "text" and not is_nano(args.model):
         logger.error(f"unsupported model '{args.model}' with argument --display text")
         sys.exit(1)
 
@@ -715,8 +729,7 @@ def main(prog=None) -> int:
 
     zoom = args.zoom
     if zoom is None:
-        default_zoom = {"nanox": 2, "nanosp": 2, "stax": 1, "flex": 1, "apex_p": 1}
-        zoom = default_zoom.get(args.model)
+        zoom = display.MODELS[args.model].default_zoom
 
     x, y = None, None
     if args.xy:
