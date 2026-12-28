@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from enum import Enum, IntEnum
 from typing import Dict, Type, Union
 
+from .struct import is_nano
+
 # Common types
 
 
@@ -184,7 +186,7 @@ class NbglGenericJsonSerializable(ABC):
 
     @classmethod
     @abstractmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
+    def from_bytes(cls, is_touch: bool, data: bytes):
         """
         Get an instance of the class, from raw bytes.
         """
@@ -208,7 +210,7 @@ class NbglArea(NbglObj):
     bpp: NbglBpp
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
+    def from_bytes(cls, is_touch: bool, data: bytes):
         x0, y0, width, height, color_n, bpp_n = struct.unpack(">HHHHBB", data[:10])
         color = NbglColor(color_n)
         bpp = NbglBpp(bpp_n)
@@ -224,8 +226,8 @@ class NbglScreen(NbglObj):
     area: NbglArea
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+    def from_bytes(cls, is_touch: bool, data: bytes):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
         return cls(area=area)
 
 
@@ -237,8 +239,8 @@ class NbglContainer(NbglObj):
     force_clean: bool
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+    def from_bytes(cls, is_touch: bool, data: bytes):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
         layout, nb_children, force_clean = struct.unpack(">BB?", data[NbglArea.size() :])
         return cls(
             area=area,
@@ -257,8 +259,8 @@ class NbglLine(NbglObj):
     offset: int
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+    def from_bytes(cls, is_touch: bool, data: bytes):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
         direction, line_color, thickness, offset = struct.unpack(">BBBB", data[NbglArea.size() :])
         return cls(
             area=area,
@@ -277,8 +279,8 @@ class NbglRadioButton(NbglObj):
     state: NbglState
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+    def from_bytes(cls, is_touch: bool, data):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
         active_color, border_color, state = struct.unpack(">BBB", data[NbglArea.size() :])
         return cls(
             area=area,
@@ -296,8 +298,8 @@ class NbglSwitch(NbglObj):
     state: NbglState
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+    def from_bytes(cls, is_touch: bool, data):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
         on_color, off_color, state = struct.unpack(">BBB", data[NbglArea.size() :])
         return cls(
             area=area,
@@ -314,8 +316,8 @@ class NbglProgressBar(NbglObj):
     state: int
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+    def from_bytes(cls, is_touch: bool, data):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
         with_border, state = struct.unpack(">?B", data[NbglArea.size() :])
         return cls(area=area, with_border=with_border, state=state)
 
@@ -327,8 +329,8 @@ class NbglPageIndicator(NbglObj):
     nb_pages: int
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+    def from_bytes(cls, is_touch: bool, data):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
         active_page, nb_pages = struct.unpack(">BB", data[NbglArea.size() :])
         return cls(area=area, active_page=active_page, nb_pages=nb_pages)
 
@@ -345,9 +347,9 @@ class NbglButton(NbglObj):
     text: str
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data):
+    def from_bytes(cls, is_touch: bool, data):
         cnt = NbglArea.size()
-        area = NbglArea.from_bytes(is_stax, data[0:cnt])
+        area = NbglArea.from_bytes(is_touch, data[0:cnt])
         params_template = ">BBBBB?"
         params_size = struct.calcsize(params_template)
         inner_color, border_color, foreground_color, radius, font_id, localized = struct.unpack(
@@ -382,9 +384,9 @@ class NbglTextArea(NbglObj):
     text: str
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
+    def from_bytes(cls, is_touch: bool, data: bytes):
         # Parse area
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
         cnt = NbglArea.size()
 
         # Parse pattern
@@ -416,8 +418,8 @@ class NbglSpinner(NbglObj):
     position: int
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+    def from_bytes(cls, is_touch: bool, data: bytes):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
         (position,) = struct.unpack(">B", data[NbglArea.size() :])
         return cls(area=area, position=position)
 
@@ -432,8 +434,8 @@ class NbglImage(NbglObj):
     foreground_color: NbglColor
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+    def from_bytes(cls, is_touch: bool, data):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
 
         (
             width,
@@ -458,8 +460,8 @@ class NbglImageFile(NbglObj):
     area: NbglArea
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
-        area = NbglArea.from_bytes(is_stax, data[0:])
+    def from_bytes(cls, is_touch: bool, data: bytes):
+        area = NbglArea.from_bytes(is_touch, data[0:])
         return cls(area)
 
 
@@ -471,9 +473,9 @@ class NbglQrCode(NbglObj):
     text: str
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
+    def from_bytes(cls, is_touch: bool, data: bytes):
         # Parse area
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
         cnt = NbglArea.size()
 
         # Parse QR code color and version
@@ -504,9 +506,9 @@ class NbglKeyboard(NbglObj):
     selected_char_index: int
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
-        if is_stax:
+    def from_bytes(cls, is_touch: bool, data: bytes):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
+        if is_touch:
             selected_char_index = 0
             text_color, border_color, letters_only, upper_case, mode, key_mask = struct.unpack(">BBBBBI", data[NbglArea.size() :])
         else:
@@ -544,9 +546,9 @@ class NbglKeypad(NbglObj):
     selectedKey: int
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
-        area = NbglArea.from_bytes(is_stax, data[0 : NbglArea.size()])
-        if is_stax:
+    def from_bytes(cls, is_touch: bool, data: bytes):
+        area = NbglArea.from_bytes(is_touch, data[0 : NbglArea.size()])
+        if is_touch:
             (
                 text_color,
                 border_color,
@@ -555,7 +557,7 @@ class NbglKeypad(NbglObj):
                 enable_digits,
                 shuffled,
             ) = struct.unpack(">BBBBBB", data[NbglArea.size() : NbglArea.size() + 6])
-            selectedKey = 0  # unused on Stax
+            selectedKey = 0  # unused on touchscreen models
         else:
             text_color = NbglColor.WHITE
             border_color = NbglColor.BLACK
@@ -611,8 +613,8 @@ class NbglRefreshAreaEvent(NbglGenericJsonSerializable):
     area: NbglArea
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
-        return cls(area=NbglArea.from_bytes(is_stax, data))
+    def from_bytes(cls, is_touch: bool, data: bytes):
+        return cls(area=NbglArea.from_bytes(is_touch, data))
 
 
 @dataclass
@@ -621,14 +623,14 @@ class NbglDrawObjectEvent(NbglGenericJsonSerializable):
     id: int
 
     @classmethod
-    def from_bytes(cls, is_stax: bool, data: bytes):
+    def from_bytes(cls, is_touch: bool, data: bytes):
         # the first byte is the object id
         # the second one is the object type
         obj_id = int(data[0])
         obj_type = NbglObjType(data[1])
         class_type = NBGL_OBJ_TYPES[obj_type]
 
-        return cls(obj=class_type.from_bytes(is_stax, data[2:]), id=obj_id)
+        return cls(obj=class_type.from_bytes(is_touch, data[2:]), id=obj_id)
 
     def to_json_dict(self) -> Dict:
         for obj_type, obj_class in NBGL_OBJ_TYPES.items():
@@ -655,17 +657,18 @@ class NbglDrawObjectEvent(NbglGenericJsonSerializable):
 NbglEvent = Union[NbglRefreshAreaEvent, NbglDrawObjectEvent]
 
 
-def deserialize_nbgl_bytes(is_stax: bool, data: bytes) -> NbglEvent:
+def deserialize_nbgl_bytes(model: str, data: bytes) -> NbglEvent:
     """
     Return a NbglRefreshAreaEvent or a NbglDrawObjectEvent,
     from input bytes.
     """
+    is_touch = not is_nano(model)
     event_type = NbglEventType(int(data[0]))
 
     if event_type == NbglEventType.NBGL_DRAW_OBJ:
-        return NbglDrawObjectEvent.from_bytes(is_stax, data[1:])
+        return NbglDrawObjectEvent.from_bytes(is_touch, data[1:])
     elif event_type == NbglEventType.NBGL_REFRESH_AREA:
-        return NbglRefreshAreaEvent.from_bytes(is_stax, data[1:])
+        return NbglRefreshAreaEvent.from_bytes(is_touch, data[1:])
 
 
 def deserialize_nbgl_json(data: Dict) -> NbglEvent:

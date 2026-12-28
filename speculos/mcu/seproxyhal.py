@@ -518,8 +518,7 @@ class SeProxyHal(IODevice):
             # NBGL serialized events are not enabled in the targets libshared.
             # However, speculos has the capability to parse them, and could exploit them
             # in the future.
-            is_stax = self.model == "stax"
-            event = deserialize_nbgl_bytes(is_stax, data)
+            event = deserialize_nbgl_bytes(self.model, data)
             self.logger.info(event)
 
         elif tag == SephTag.NBGL_DRAW_RECT:
