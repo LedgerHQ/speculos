@@ -124,39 +124,9 @@ void parse_fonts(void *code, unsigned long text_load_addr,
   nb_bitmap_char = 0;
 
   if (use_nbgl) {
-    // With NBGL apps, before API level 23, fonts are loaded at a known
-    // location, in the OS
-    if (g_api_level < 23) {
-      switch (hw_model) {
-      case MODEL_STAX:
-        fonts = (void *)STAX_FONTS_ARRAY_ADDR;
-        nb_fonts = STAX_NB_FONTS;
-        break;
-      case MODEL_FLEX:
-        fonts = (void *)FLEX_FONTS_ARRAY_ADDR;
-        nb_fonts = FLEX_NB_FONTS;
-        break;
-      case MODEL_APEX_P:
-        fonts = (void *)APEX_P_FONTS_ARRAY_ADDR;
-        nb_fonts = APEX_P_NB_FONTS;
-        break;
-      case MODEL_NANO_SP:
-        fonts = (void *)NANOSP_FONTS_ARRAY_ADDR;
-        nb_fonts = NANO_NB_FONTS;
-        break;
-      case MODEL_NANO_X:
-        fonts = (void *)NANOX_FONTS_ARRAY_ADDR;
-        nb_fonts = NANO_NB_FONTS;
-        break;
-      default:
-        return;
-      }
-    }
-    // starting at API level 23, fonts are in shared elf, at fonts_addr address
-    else {
-      fonts = (uint32_t *)fonts_addr;
-      nb_fonts = fonts_size / 4;
-    }
+    // With NBGL apps, fonts are in shared elf, at fonts_addr address
+    fonts = (uint32_t *)fonts_addr;
+    nb_fonts = fonts_size / 4;
   } else if (fonts_size != 0) {
     fonts = remap_bagl_addr(code, fonts_addr, text_load_addr);
     nb_fonts = fonts_size / 4;

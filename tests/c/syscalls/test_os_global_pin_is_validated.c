@@ -21,7 +21,7 @@ struct testcase_s {
 void test_os_global_pin_is_validated(void **UNUSED(state))
 {
   struct testcase_s testcases[] = {
-    { MODEL_NANO_X, 22, SYSCALL_os_global_pin_is_validated_ID_IN, 0xAA },
+    { MODEL_NANO_X, 24, SYSCALL_os_global_pin_is_validated_ID_IN, 0xAA },
   };
 
   for (size_t i = 0; i < ARRAY_SIZE(testcases); i++) {

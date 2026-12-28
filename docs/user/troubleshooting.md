@@ -26,6 +26,10 @@ to let it auto-detect, or pass the value that matches the app. The binaries unde
 `apps/` are intentionally old; build the current app instead (see
 [Get an app to run](getting_an_app.md)).
 
+**`API level X is no longer supported`**
+The app was built with an SDK which is too old: the first supported API level is 24.
+Rebuild the app with a more recent SDK.
+
 **`No such file or directory: 'apps/btc.elf'`**
 The repository no longer ships `btc.elf`. Use the bundled `apps/boil.elf`, or
 your own `.elf` (see [Get an app to run](getting_an_app.md)).

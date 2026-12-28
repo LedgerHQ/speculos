@@ -32,4 +32,4 @@ jobs:
     uses: LedgerHQ/ledger-app-workflows/.github/workflows/reusable_spell_check.yml@v1
     with:
       ignore_words_file: .codespell-ignore
-      skip_path: '*swagger-ui*,*/fonts/*'
+      skip_path: '*swagger-ui*'

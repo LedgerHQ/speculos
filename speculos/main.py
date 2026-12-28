@@ -57,6 +57,8 @@ class ElfInfo:
 
 BOLOS_TAG_DERIVEPATH = 0x04
 
+FIRST_SUPPORTED_API_LEVEL = 24
+
 DEFAULT_SEED = (
     "glory promote mansion idle axis finger extra february uncover one trip resource lawn turtle enact "
     "monster seven myth punch hobby comfort wild raise skin"
@@ -137,8 +139,7 @@ def get_elf_infos(app_path, use_bagl, args):
         if svc_cx_call_symbol is not None:
             ei.svc_cx_call_addr = svc_cx_call_symbol[0]["st_value"] & (~1)
         # Check where are located fonts in .elf file (LNX/LNS+ with BAGL only)
-        # (on apps using NBGL, fonts are loaded from a known location: STAX_FONTS_ARRAY_ADDR,
-        #  FLEX_FONTS_ARRAY_ADDR, NANOX_FONTS_ARRAY_ADDR or NANOSP_FONTS_ARRAY_ADDR)
+        # (on apps using NBGL, fonts are located in the shared lib)
         bagl_fonts_symbol = symtab_section.get_symbol_by_name("C_bagl_fonts")
         if bagl_fonts_symbol is not None:
             ei.fonts_addr = bagl_fonts_symbol[0]["st_value"]
@@ -206,16 +207,12 @@ def get_elf_infos(app_path, use_bagl, args):
     return ei
 
 
-def get_sharedlib_infos(app_path, apiLevel):
+def get_sharedlib_infos(app_path):
     ei = ElfInfo()
     with open(app_path, "rb") as fp:
         elf = ELFFile(fp)
         text_section = elf.get_section_by_name(".text")
-        # The name of the section is shram, starting at API Level 23
-        if apiLevel is None or int(apiLevel) < 23:
-            sharedram_section = elf.get_section_by_name(".cxram")
-        else:
-            sharedram_section = elf.get_section_by_name(".shram")
+        sharedram_section = elf.get_section_by_name(".shram")
         ei.text_offset = text_section["sh_offset"]
         ei.text_size = text_section["sh_size"]
         ei.text_addr = text_section["sh_addr"]
@@ -231,10 +228,8 @@ def get_sharedlib_infos(app_path, apiLevel):
             svc_cx_call_symbol = symtab_section.get_symbol_by_name("SVC_cx_call")
             if svc_cx_call_symbol is not None:
                 ei.svc_cx_call_addr = svc_cx_call_symbol[0]["st_value"] & (~1)
-        # At API Level 23, fonts are stored in shared elf, in C_nbgl_fonts variable
-        if apiLevel is not None and int(apiLevel) >= 23:
-            symtab = elf.get_section_by_name(".symtab")
-            nbgl_fonts_symbol = symtab.get_symbol_by_name("C_nbgl_fonts")
+            # Fonts are stored in shared elf, in C_nbgl_fonts variable
+            nbgl_fonts_symbol = symtab_section.get_symbol_by_name("C_nbgl_fonts")
             if nbgl_fonts_symbol is not None:
                 ei.fonts_addr = nbgl_fonts_symbol[0]["st_value"]
                 ei.fonts_size = nbgl_fonts_symbol[0]["st_size"]
@@ -244,8 +239,8 @@ def get_sharedlib_infos(app_path, apiLevel):
                 )
             else:
                 logger.info("Disabling OCR.")
-            # At API Level >= 23, a function called pic_init() needs to be retrieved
-            pic_init_symbol = symtab.get_symbol_by_name("pic_init")
+            # The pic_init() function initializes the PIC of the shared lib
+            pic_init_symbol = symtab_section.get_symbol_by_name("pic_init")
             if pic_init_symbol is not None:
                 ei.pic_init_addr = pic_init_symbol[0]["st_value"]
 
@@ -270,17 +265,11 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
     if args.pki_prod:
         argv += ["-p"]
 
-    fonts_addr = 0
-    fonts_size = 0
-
     # the shared lib of the specified api level is mandatory
-    if int(args.apiLevel) < 23:
-        sharedlib_filepath = f"cxlib/{args.model}-api-level-cx-{args.apiLevel}.elf"
-    else:
-        sharedlib_filepath = f"sharedlib/{args.model}-api-level-shared-{args.apiLevel}.elf"
+    sharedlib_filepath = f"sharedlib/{args.model}-api-level-shared-{args.apiLevel}.elf"
     sharedlib = str(resources.files(__package__) / sharedlib_filepath)
     if os.path.exists(sharedlib):
-        sharedlib_ei = get_sharedlib_infos(sharedlib, args.apiLevel)
+        sharedlib_ei = get_sharedlib_infos(sharedlib)
         sharedlib_args = f"{sharedlib}:{sharedlib_ei.text_offset:#x}"
         sharedlib_args += f":{sharedlib_ei.text_size:#x}"
         sharedlib_args += f":{sharedlib_ei.text_addr:#x}"
@@ -290,17 +279,12 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
         sharedlib_args += f":{sharedlib_ei.svc_call_addr:#x}"
         sharedlib_args += f":{sharedlib_ei.svc_cx_call_addr:#x}"
         argv += ["-c", sharedlib_args]
-        fonts_addr = sharedlib_ei.fonts_addr
-        fonts_size = sharedlib_ei.fonts_size
+    elif args.apiLevel < FIRST_SUPPORTED_API_LEVEL:
+        logger.error(f"API level {args.apiLevel} is no longer supported, please rebuild the app with a more recent SDK")
+        sys.exit(1)
     else:
         logger.error(f"API level {args.apiLevel} is not supported on {args.model}: {sharedlib_filepath} not found")
         sys.exit(1)
-
-    only_bagl = True
-    # 'bagl' is the default value of the binary.sections.sdk_graphics. We need to
-    # manage the cases where it is NOT 'bagl' but the section does not exists yet
-    if args.model in ["stax", "flex"]:
-        only_bagl = False
 
     extra_ram = ""
     app_path = getattr(args, "app.elf")
@@ -308,21 +292,10 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
         name, lib_path = lib.split(":")
         binary = LedgerBinaryApp(lib_path)
         use_bagl = binary.sections.sdk_graphics == "bagl"
-        if not use_bagl:
-            only_bagl = False
         ei = get_elf_infos(lib_path, use_bagl, args)
 
-        # If the application has been linked with 'C_bagl_fonts' symbol,
-        # then use the fonts in the .ELF file (except for touch devices).
-        if ei.fonts_addr != 0 and args.model not in ["stax", "flex"]:
-            fonts_addr = ei.fonts_addr
-            fonts_size = ei.fonts_size
-        elif sharedlib_ei.fonts_addr != 0 and not use_bagl:
-            fonts_addr = sharedlib_ei.fonts_addr
-            fonts_size = sharedlib_ei.fonts_size
-        else:
-            fonts_addr = 0
-            fonts_size = 0
+        # BAGL fonts are in the app itself, NBGL ones in the shared lib
+        fonts_ei = ei if use_bagl else sharedlib_ei
         # Since binaries loaded as libs could also declare extra RAM page(s), collect them all
         if (ei.ram_addr, ei.ram_size) != (0, 0):
             arg = f"{ei.ram_addr:#x}:{ei.ram_size:#x}"
@@ -334,7 +307,7 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
         lib_arg += f":{ei.stack_addr:#x}:{ei.stack_size:#x}"
         lib_arg += f":{ei.stack_limit:#x}:{ei.stack_canary_addr:#x}:{ei.svc_call_addr:#x}"
         lib_arg += f":{ei.svc_cx_call_addr:#x}:{ei.text_addr:#x}"
-        lib_arg += f":{fonts_addr:#x}:{fonts_size:#x}"
+        lib_arg += f":{fonts_ei.fonts_addr:#x}:{fonts_ei.fonts_size:#x}"
         lib_arg += f":{ei.app_nvram_addr:#x}:{ei.app_nvram_size:#x}"
         lib_arg += f":{1 if args.load_nvram else 0}"
         lib_arg += f":{1 if args.save_nvram else 0}"
@@ -346,15 +319,6 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
             lib_arg += ":0"
         argv.append(lib_arg)
 
-    # for NBGL apps, fonts binary file is mandatory before API Level 23
-    if not only_bagl and int(args.apiLevel) < 23:
-        fonts_filepath = f"fonts/{args.model}-fonts-{args.apiLevel}.bin"
-        fonts = str(resources.files(__package__) / fonts_filepath)
-        if os.path.exists(fonts):
-            argv += ["-f", fonts]
-        else:
-            logger.error(f"Fonts {fonts_filepath} not found")
-            sys.exit(1)
     # retrieve app_flags from a dedicated section in app.elf
     binary = LedgerBinaryApp(app_path)
     app_flags = binary.sections.app_flags

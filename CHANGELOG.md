@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- Unused font structures of API levels lower than 22
+- Support of API levels lower than 24: apps built for API level 22 are rejected, use Speculos 0.27.8 to run them
 
 ## [0.27.8] 2026-11-20
 

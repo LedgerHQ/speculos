@@ -280,8 +280,7 @@ int patch_svc(void *p, size_t size)
       continue;
     }
     /* next instruction must be either CMP R1 0x2900 or BX LR 0x4770 */
-    if ((g_api_level >= 23) && memcmp(next + 2, "\x00\x29", 2) &&
-        memcmp(next + 2, "\x70\x47", 2)) {
+    if (memcmp(next + 2, "\x00\x29", 2) && memcmp(next + 2, "\x70\x47", 2)) {
       addr = (unsigned char *)next + 2;
       continue;
     }

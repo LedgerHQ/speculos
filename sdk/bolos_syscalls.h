@@ -257,15 +257,6 @@
 #define SYSCALL_touch_set_state_ID_IN       0x01fa000e
 #define SYSCALL_touch_debug_ID_IN 0x03fa000f
 
-// -- Pre API_LEVEL_23
-#define SYSCALL_os_endorsement_get_code_hash_ID_IN                    0x01000055
-#define SYSCALL_os_endorsement_get_public_key_ID_IN                   0x03000056
-#define SYSCALL_os_endorsement_get_public_key_certificate_ID_IN       0x03000057
-#define SYSCALL_os_endorsement_key1_get_app_secret_ID_IN              0x01000058
-#define SYSCALL_os_endorsement_key1_sign_data_ID_IN                   0x03000059
-#define SYSCALL_os_endorsement_key2_derive_sign_data_ID_IN            0x0300005a
-#define SYSCALL_os_endorsement_key1_sign_without_code_hash_ID_IN      0x0300005b
-
 // -- Pre API_LEVEL_26
 #define SYSCALL_ENDORSEMENT_get_code_hash_ID_IN               0x01000055
 #define SYSCALL_ENDORSEMENT_get_public_key_ID_IN              0x03000056
@@ -281,8 +272,6 @@
 #define SYSCALL_io_seph_recv_ID_IN                                    0x03000085
 
 #define SYSCALL_os_registry_get_current_app_tag_ID_IN                 0x03000074
-
-#define SYSCALL_nbgl_get_font_ID_IN                                   0x01fa000c
 
 #define SYSCALL_hdkey_derive_ID_IN 0x0a000002
 

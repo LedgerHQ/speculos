@@ -46,14 +46,8 @@ static char CODE_HASH[] = "12345678abcdef0000fedcba8765432";
  **********************/
 
 ///////////////////////////////////////
-// API_LEVEL_22
+// Common helpers
 ///////////////////////////////////////
-
-unsigned int sys_os_endorsement_get_code_hash(uint8_t *buffer)
-{
-  memcpy(buffer, CODE_HASH, sizeof(CODE_HASH));
-  return 32;
-}
 
 unsigned long sys_os_endorsement_get_public_key(uint8_t index, uint8_t *buffer)
 {
@@ -81,50 +75,6 @@ unsigned long sys_os_endorsement_get_public_key(uint8_t index, uint8_t *buffer)
   return 65;
 }
 
-unsigned int sys_os_endorsement_get_public_key_new(uint8_t index,
-                                                   uint8_t *buffer,
-                                                   uint8_t *length)
-{
-  *length = sys_os_endorsement_get_public_key(index, buffer);
-
-  return 0;
-}
-
-unsigned int
-sys_os_endorsement_get_public_key_certificate(unsigned char index,
-                                              unsigned char *buffer)
-{
-  env_user_certificate_t *certificate;
-
-  switch (index) {
-  case 1:
-    certificate = env_get_user_certificate(1);
-    break;
-  case 2:
-    certificate = env_get_user_certificate(2);
-    break;
-  default:
-    THROW(EXCEPTION);
-    break;
-  }
-
-  if (certificate->length == 0) {
-    THROW(EXCEPTION);
-  }
-
-  memcpy(buffer, certificate->buffer, certificate->length);
-
-  return certificate->length;
-}
-
-unsigned int sys_os_endorsement_get_public_key_certificate_new(
-    unsigned char index, unsigned char *buffer, unsigned char *length)
-{
-  *length = sys_os_endorsement_get_public_key_certificate(index, buffer);
-
-  return 0;
-}
-
 unsigned long sys_os_endorsement_key1_sign_data(uint8_t *data,
                                                 size_t dataLength,
                                                 uint8_t *signature)
@@ -132,7 +82,7 @@ unsigned long sys_os_endorsement_key1_sign_data(uint8_t *data,
   uint8_t hash[32];
   cx_sha256_t sha256;
 
-  sys_os_endorsement_get_code_hash(hash);
+  memcpy(hash, CODE_HASH, sizeof(CODE_HASH));
   sys_cx_sha256_init(&sha256);
   sys_cx_hash((cx_hash_t *)&sha256, 0, data, dataLength, NULL, 0);
   sys_cx_hash((cx_hash_t *)&sha256, CX_LAST, hash, sizeof(hash), hash, 32);
@@ -166,7 +116,7 @@ unsigned long sys_os_endorsement_key1_sign_without_code_hash(uint8_t *data,
 }
 
 ///////////////////////////////////////
-// API_LEVEL_23 to API_LEVEL_25
+// API_LEVEL_24 and API_LEVEL_25
 ///////////////////////////////////////
 
 bolos_err_t sys_ENDORSEMENT_get_public_key(ENDORSEMENT_slot_t slot,
