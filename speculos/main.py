@@ -273,7 +273,7 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
     fonts_addr = 0
     fonts_size = 0
 
-    # load shared lib only if available for the specified api level
+    # the shared lib of the specified api level is mandatory
     if int(args.apiLevel) < 23:
         sharedlib_filepath = f"cxlib/{args.model}-api-level-cx-{args.apiLevel}.elf"
     else:
@@ -293,8 +293,8 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
         fonts_addr = sharedlib_ei.fonts_addr
         fonts_size = sharedlib_ei.fonts_size
     else:
-        sharedlib_ei = None
-        logger.warn(f"Shared lib {sharedlib_filepath} not found")
+        logger.error(f"API level {args.apiLevel} is not supported on {args.model}: {sharedlib_filepath} not found")
+        sys.exit(1)
 
     only_bagl = True
     # 'bagl' is the default value of the binary.sections.sdk_graphics. We need to
@@ -317,7 +317,7 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
         if ei.fonts_addr != 0 and args.model not in ["stax", "flex"]:
             fonts_addr = ei.fonts_addr
             fonts_size = ei.fonts_size
-        elif sharedlib_ei and sharedlib_ei.fonts_addr != 0 and not use_bagl:
+        elif sharedlib_ei.fonts_addr != 0 and not use_bagl:
             fonts_addr = sharedlib_ei.fonts_addr
             fonts_size = sharedlib_ei.fonts_size
         else:

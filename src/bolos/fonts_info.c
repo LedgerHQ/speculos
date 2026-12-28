@@ -5,15 +5,14 @@
 #include "fonts.h"
 #include "sdk.h"
 
-#define MAX_BITMAP_CHAR    (MAX_NB_FONTS * 128)
-#define MAX_BITMAP_CHAR_12 (MAX_NB_FONTS_12 * 128)
+#define MAX_BITMAP_CHAR (MAX_NB_FONTS * 128)
 
 typedef struct {
   const uint8_t *bitmap;
   uint32_t character;
 } BITMAP_CHAR;
 
-BITMAP_CHAR bitmap_char[MAX_BITMAP_CHAR_12];
+BITMAP_CHAR bitmap_char[MAX_BITMAP_CHAR];
 uint32_t nb_bitmap_char;
 
 // Return the real addr depending on where the app was loaded

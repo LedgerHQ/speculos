@@ -81,7 +81,6 @@ class FrameBuffer:
             "stax": 0xDDDDDD,
             "flex": 0xDDDDDD,
             "apex_p": 0xFFFFFF,
-            "apex_m": 0xFFFFFF,
         }
         self.pixels: PixelColorMapping = {}
         self.screenshot_pixels: PixelColorMapping = {}
