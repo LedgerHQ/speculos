@@ -8,6 +8,7 @@ from construct import Int8ul, Int16ul, Struct
 from speculos.observer import TextEvent
 
 from . import bagl_font
+from .struct import MODELS
 
 nbgl_area_t = Struct(
     "x0" / Int16ul,
@@ -110,22 +111,11 @@ def _get_font_map(font: bagl_font.Font) -> Mapping[Char, BitMapChar]:
 
 
 class OCR:
-    # Maximum space for a letter to be considered part of the same word
-    MAX_BLANK_SPACE_NANO = 12
-    MAX_BLANK_SPACE_STAX = 24
-    MAX_BLANK_SPACE_FLEX = 26
-
     def __init__(self, model: str):
         self.events: list[TextEvent] = []
         # Store the model of the device
         self.model = model
-        # Maximum space for a letter to be considered part of the same word
-        if model == "stax":
-            self.max_blank_space = OCR.MAX_BLANK_SPACE_STAX
-        elif model == "flex":
-            self.max_blank_space = OCR.MAX_BLANK_SPACE_FLEX
-        else:
-            self.max_blank_space = OCR.MAX_BLANK_SPACE_NANO
+        self.max_blank_space = MODELS[model].max_blank_space
 
     @staticmethod
     def find_char_from_bitmap(bitmap: BitMap) -> str:
@@ -189,7 +179,7 @@ class OCR:
         Add the provided character to previous event or create a new one
         """
         # Compute difference with X coord from previous event
-        # if x_diff > self.max_blank_space the char is not on same sentence
+        # if x_diff >= self.max_blank_space the char is not on same line of text
         if self.events:
             x_diff = x - (self.events[-1].x + self.events[-1].w)
             if x_diff < 0:

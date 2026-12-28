@@ -14,6 +14,8 @@ class Model:
     box_size: tuple[int, int]
     # Colors the screen can display, from black to the lightest one
     colors: tuple[int, ...]
+    # Horizontal gap, in pixels, from which two characters are not on the same line of text
+    max_blank_space: int
     default_zoom: int = 1
 
 
@@ -23,11 +25,11 @@ APEX_COLORS = (0x000000, 0xFFFFFF)
 GRAY_COLORS = tuple(level * 0x111111 for level in range(16))
 
 MODELS: dict[str, Model] = {
-    "nanox": Model("Nano X", (128, 64), (5, 5), (10, 10), NANO_COLORS, default_zoom=2),
-    "nanosp": Model("Nano SP", (128, 64), (5, 5), (10, 10), NANO_COLORS, default_zoom=2),
-    "stax": Model("Stax", (400, 672), (13, 13), (26, 26), GRAY_COLORS),
-    "flex": Model("Flex", (480, 600), (13, 13), (26, 26), GRAY_COLORS),
-    "apex_p": Model("Apex P", (300, 400), (13, 13), (26, 26), APEX_COLORS),
+    "nanox": Model("Nano X", (128, 64), (5, 5), (10, 10), NANO_COLORS, max_blank_space=12, default_zoom=2),
+    "nanosp": Model("Nano SP", (128, 64), (5, 5), (10, 10), NANO_COLORS, max_blank_space=12, default_zoom=2),
+    "stax": Model("Stax", (400, 672), (13, 13), (26, 26), GRAY_COLORS, max_blank_space=24),
+    "flex": Model("Flex", (480, 600), (13, 13), (26, 26), GRAY_COLORS, max_blank_space=26),
+    "apex_p": Model("Apex P", (300, 400), (13, 13), (26, 26), APEX_COLORS, max_blank_space=12),
 }
 
 
