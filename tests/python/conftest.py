@@ -12,7 +12,7 @@ AppInfo = namedtuple("AppInfo", ["filepath", "model", "name", "version"])
 
 
 def app_info_from_path(path: Path) -> AppInfo | None:
-    # name example: nanox#boil#2.1.0.elf
+    # name example: nanox#boil#2.3.2.elf
     app_regexp = re.compile(r"^(nanox|nanosp|stax|flex|apex_p)#([^#]+)#([\w\-.]+)\.elf$")
     matching = re.match(app_regexp, path.name)
     if not matching:
@@ -36,7 +36,7 @@ def list_apps_to_test() -> list[AppInfo]:
 
     A typical application path looks like:
 
-    'apps/nanox#boil#2.1.0.elf'
+    'apps/nanox#boil#2.3.2.elf'
     """
     all_apps = []
     for appfile in APP_DIR.iterdir():
@@ -66,7 +66,7 @@ def default_boil_app() -> list[AppInfo]:
     return [app for app in apps if app.filepath == filepath]
 
 
-def idfn(app: Path) -> str:
+def idfn(app: AppInfo) -> str:
     """
     Set the test ID to the app file name for each test running on a set of apps.
 

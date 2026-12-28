@@ -12,7 +12,7 @@ repository (e.g. [app-boilerplate releases](https://github.com/LedgerHQ/app-boil
 
 Examples:
 
-- `nanox#boil#2.1.0.elf`
+- `nanox#boil#2.3.2.elf`
 
 If the examples aren't enough, here is the naming convention that should be used:
 
