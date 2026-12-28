@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tunes (`-S/--sound`) are played through QtMultimedia instead of pygame, which is no longer a dependency. `--sound` is now only accepted with `--display qt`
 - Speculos exits with an explicit error when no shared library is available for the requested model and API level
+- `-a/--apiLevel` only accepts integers, and its error messages are clearer
 
 ### Deprecated
 

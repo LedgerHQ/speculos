@@ -1,5 +1,6 @@
 import logging
 from argparse import Namespace
+from types import SimpleNamespace
 
 import pytest
 
@@ -23,4 +24,19 @@ def test_unsupported_api_level(api_level, message, caplog, monkeypatch):
     if exc.value.code != 1:
         raise ValueError(f"Expected exit code 1, got {exc.value.code}")
     if caplog.messages != [message]:
+        raise ValueError(f"Unexpected messages: {caplog.messages}")
+
+
+@pytest.mark.parametrize("options", [[], ["-a", "0"]])
+def test_api_level_is_required_for_sdk_master(options, caplog, monkeypatch):
+    sections = SimpleNamespace(target="nanox", api_level="0")
+    monkeypatch.setattr(main, "LedgerBinaryApp", lambda path: SimpleNamespace(sections=sections))
+    monkeypatch.setattr(main.logger, "propagate", True)
+    monkeypatch.setattr("sys.argv", ["speculos", "app.elf", *options])
+
+    with caplog.at_level(logging.ERROR), pytest.raises(SystemExit):
+        main.main()
+
+    message = "API level not detected from elf, please specify it with --apiLevel"
+    if [record.message for record in caplog.records if record.levelno == logging.ERROR] != [message]:
         raise ValueError(f"Unexpected messages: {caplog.messages}")

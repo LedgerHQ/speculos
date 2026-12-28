@@ -110,6 +110,11 @@ def get_elf_model(binary: LedgerBinaryApp, path: str) -> str:
     return model
 
 
+def get_elf_api_level(binary: LedgerBinaryApp) -> int:
+    """Return the API level an app was built for, 0 being the SDK master branch or an unknown level."""
+    return int(binary.sections.api_level or 0)
+
+
 def get_elf_infos(app_path, use_bagl, args):
     ei = ElfInfo()
     with open(app_path, "rb") as fp:
@@ -436,7 +441,12 @@ def main(prog=None) -> int:
         default="",
         help="32B in hex format, will be used as the private attestation key",
     )
-    parser.add_argument("-a", "--apiLevel", type=str, help="Api level")
+    parser.add_argument(
+        "-a",
+        "--apiLevel",
+        type=int,
+        help="API level, only needed when the app is built from the SDK master branch (API level 0)",
+    )
     parser.add_argument(
         "-l",
         "--library",
@@ -572,14 +582,11 @@ def main(prog=None) -> int:
     logger.warning(f"Device model detected from metadata: {args.model}")
 
     if not args.apiLevel:
-        if binary.sections.api_level is not None:
-            args.apiLevel = binary.sections.api_level
-            logger.warning(f"Api level detected from metadata: {args.apiLevel}")
-
-    # Check args.apiLevel, 0 is an invalid value
-    if args.apiLevel == "0":
-        logger.error(f"Invalid api_level {args.apiLevel}")
-        sys.exit(1)
+        args.apiLevel = get_elf_api_level(binary)
+        if args.apiLevel == 0:
+            logger.error("API level not detected from elf, please specify it with --apiLevel")
+            sys.exit(1)
+        logger.warning(f"Api level detected from metadata: {args.apiLevel}")
 
     # Set SPECULOS_DETECTED_APPNAME env variable for proper emulation.
     # See sys_os_registry_get_current_app_tag() for corresponding usage.
@@ -623,11 +630,11 @@ def main(prog=None) -> int:
             logger.error(f"Invalid model in {path} ({elf_model} vs {args.model})")
             sys.exit(1)
 
-        elf_api_level = binary.sections.api_level or "0"
+        elf_api_level = get_elf_api_level(binary)
         # Check args.apiLevel against elf api level. If elf api level == 0 (SDK master
         # reserved value) ignore it.
-        if elf_api_level != "0" and args.apiLevel != elf_api_level:
-            logger.error(f"Invalid api_level in {path} ({elf_api_level} vs {args.apiLevel})")
+        if elf_api_level != 0 and args.apiLevel != elf_api_level:
+            logger.error(f"API level {args.apiLevel} does not match the one of {path} ({elf_api_level})")
             sys.exit(1)
 
     rendering = seproxyhal.RENDER_METHOD.FLUSHED
