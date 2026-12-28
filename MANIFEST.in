@@ -12,5 +12,4 @@ include speculos/mcu/resources/*.schema
 include speculos/resources/launcher
 include speculos/resources/vnc_server
 include speculos/sharedlib/*.elf
-graft build
 exclude speculos.py
