@@ -74,26 +74,8 @@ static int emulate_syscall_bagl(unsigned long syscall,
  */
 static int emulate_syscall_nbgl(unsigned long syscall,
                                 const unsigned long *parameters,
-                                unsigned long *ret, bool verbose, int api_level)
+                                unsigned long *ret, bool verbose)
 {
-  // code to remove when API LEVEL < 25 is not supported anymore
-  if ((api_level < 25) && (syscall == SYSCALL_nbgl_get_font_ID_IN)) {
-    unsigned int fontId = (unsigned int)parameters[0];
-    if (verbose) {
-      fprintf(stderr,
-              "[*] syscall: "
-              "nbgl_get_font"
-              ""
-              "%u",
-              fontId);
-    }
-
-    *ret = sys_nbgl_get_font(fontId);
-    if (verbose) {
-      fprintf(stderr, " = %lu (0x%lx)\n", *ret, *ret);
-    }
-  }
-
   switch (syscall) {
     /* clang-format off */
 
@@ -830,47 +812,6 @@ static int emulate_syscall_os_perso(unsigned long syscall,
  * src/bolos/endorsement.c a */
 
 static int
-emulate_syscall_endorsement_pre_api_level_23(unsigned long syscall,
-                                             const unsigned long *parameters,
-                                             unsigned long *ret, bool verbose)
-{
-  switch (syscall) {
-    /* clang-format off */
-
-  SYSCALL1(os_endorsement_get_code_hash, "(%p)",
-           uint8_t *, buffer);
-
-  SYSCALL3(os_endorsement_key1_sign_data, "(%p, %u, %p)",
-           uint8_t *, data,
-           size_t,    dataLength,
-           uint8_t *, signature);
-
-  SYSCALL3(os_endorsement_key1_sign_without_code_hash, "(%p, %u, %p)",
-           uint8_t *, data,
-           size_t,    dataLength,
-           uint8_t *, signature);
-
-  SYSCALL3i(os_endorsement_get_public_key, "(%d, %p, %p)",
-           uint8_t,   index,
-           uint8_t *, buffer,
-           uint8_t *, length,
-           os_endorsement_get_public_key_new);
-
-  SYSCALL3i(os_endorsement_get_public_key_certificate, "(%d, %p, %p)",
-           unsigned char,   index,
-           unsigned char *, buffer,
-           unsigned char *, length,
-           os_endorsement_get_public_key_certificate_new);
-
-  /* clang-format on */
-  default:
-    return SYSCALL_NOT_HANDLED;
-  }
-
-  return SYSCALL_HANDLED;
-}
-
-static int
 emulate_syscall_endorsement_pre_api_level_26(unsigned long syscall,
                                              const unsigned long *parameters,
                                              unsigned long *ret, bool verbose)
@@ -956,10 +897,7 @@ static int emulate_syscall_endorsement(unsigned long syscall,
                                        unsigned long *ret, bool verbose,
                                        int api_level)
 {
-  if (api_level <= 22) {
-    return emulate_syscall_endorsement_pre_api_level_23(syscall, parameters,
-                                                        ret, verbose);
-  } else if (api_level <= 25) {
+  if (api_level <= 25) {
     return emulate_syscall_endorsement_pre_api_level_26(syscall, parameters,
                                                         ret, verbose);
   } else {
@@ -970,13 +908,8 @@ static int emulate_syscall_endorsement(unsigned long syscall,
 
 static int emulate_syscall_os_io(unsigned long syscall,
                                  const unsigned long *parameters,
-                                 unsigned long *ret, bool verbose,
-                                 int api_level)
+                                 unsigned long *ret, bool verbose)
 {
-  if (api_level < 24) {
-    return SYSCALL_NOT_HANDLED;
-  }
-
   switch (syscall) {
     /* clang-format off */
     SYSCALL1(os_io_init, "(%p)",
@@ -1031,7 +964,7 @@ int emulate(unsigned long syscall, const unsigned long *parameters,
     return 0;
   }
 
-  if (emulate_syscall_nbgl(syscall, parameters, ret, verbose, api_level) ==
+  if (emulate_syscall_nbgl(syscall, parameters, ret, verbose) ==
       SYSCALL_HANDLED) {
     return 0;
   }
@@ -1071,7 +1004,7 @@ int emulate(unsigned long syscall, const unsigned long *parameters,
     return 0;
   }
 
-  if (emulate_syscall_os_io(syscall, parameters, ret, verbose, api_level) ==
+  if (emulate_syscall_os_io(syscall, parameters, ret, verbose) ==
       SYSCALL_HANDLED) {
     return 0;
   }

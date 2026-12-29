@@ -8,23 +8,26 @@ Common errors when getting started, and how to fix them.
 
 ## Install & launch
 
-**`speculos: error: argument -m/--model: invalid choice: 'nanos'`**
-The original Nano S is no longer supported. Valid models are `nanox`, `nanosp`
-(Nano S+), `stax`, `flex` and `apex_p`. In most cases you can drop `--model`
-entirely — recent apps are auto-detected.
+**`Unsupported model 'nanos' in <path>`**
+The app was built for the original Nano S, which is no longer supported. Build it for
+one of the supported models: `nanox`, `nanosp` (Nano S+), `stax`, `flex` or `apex_p`.
 
-**`Invalid api_level 0` when launching a master build**
+**`API level not detected from elf` when launching a master build**
 This is *not* a version mismatch. An API level of `0` is a reserved value meaning
 "built against the SDK master branch". Speculos refuses to guess which API level
-to emulate for such a binary, so you must pass one explicitly with `-a`/`--apiLevel`
-(or `-k/--sdk`). An app built against a **released** SDK — including the bundled
+to emulate for such a binary, so you must pass one explicitly with `-a`/`--apiLevel`.
+An app built against a **released** SDK — including the bundled
 `apps/boil.elf` — embeds a real, non-zero API level and is auto-detected.
 
-**`Invalid api_level in <path> (X vs Y)`**
-You passed `-a Y` (or `-k`) but the app's embedded API level is `X`. Drop the flag
+**`API level Y does not match the one of <path> (X)`**
+You passed `-a Y` but the app's embedded API level is `X`. Drop the flag
 to let it auto-detect, or pass the value that matches the app. The binaries under
 `apps/` are intentionally old; build the current app instead (see
 [Get an app to run](getting_an_app.md)).
+
+**`API level X is no longer supported`**
+The app was built with an SDK which is too old: the first supported API level is 24.
+Rebuild the app with a more recent SDK.
 
 **`No such file or directory: 'apps/btc.elf'`**
 The repository no longer ships `btc.elf`. Use the bundled `apps/boil.elf`, or

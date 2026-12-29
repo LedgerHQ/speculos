@@ -10,6 +10,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Tunes (`-S/--sound`) are played through QtMultimedia instead of pygame, which is no longer a dependency. `--sound` is now only accepted with `--display qt`
+- Speculos exits with an explicit error when no shared library is available for the requested model and API level
+- `-a/--apiLevel` only accepts integers, and its error messages are clearer
+
+### Deprecated
+
+- `-m/--model`: the option is ignored, the device model is always detected from the app elf
+- `-u/--usb`: a warning is now displayed when it is used, in favor of `-T/--transport`
+
+### Removed
+
+- Support of API levels lower than 24: apps built for API level 22 are rejected, use Speculos 0.27.8 to run them
 
 ## [0.27.8] 2026-11-20
 

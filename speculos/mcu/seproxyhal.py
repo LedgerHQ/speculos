@@ -19,6 +19,7 @@ from .nbgl import NBGL
 from .nbgl_serialize import deserialize_nbgl_bytes
 from .ocr import OCR
 from .readerror import ReadError
+from .struct import is_nano
 from .transport import TransportType, build_transport
 
 
@@ -388,7 +389,7 @@ class SeProxyHal(IODevice):
                     screen.display.nbgl_gl.update_public_screenshot()
 
                 if self.is_last_draw_nbgl is False and screen.display.screen_update():
-                    if screen.display.model in ["nanox", "nanosp"]:
+                    if is_nano(screen.display.model):
                         self.events += self.ocr.get_events()
                 elif self.is_last_draw_nbgl:
                     self.events += self.ocr.get_events()
@@ -412,7 +413,7 @@ class SeProxyHal(IODevice):
         ]:
             self.logger.debug(f"DISPLAY_STATUS {data!r}")
             self.is_last_draw_nbgl = False
-            if screen.display.model not in ["nanox", "nanosp"] or tag == SephTag.BAGL_DRAW_RECT:
+            if not is_nano(screen.display.model) or tag == SephTag.BAGL_DRAW_RECT:
                 events = screen.display.display_status(data)
                 self.events += events
             if tag != SephTag.BAGL_DRAW_RECT:
@@ -422,7 +423,7 @@ class SeProxyHal(IODevice):
             self.logger.debug("SephTag.SCREEN_DISPLAY_RAW_STATUS")
             screen.display.display_raw_status(data)
             self.is_last_draw_nbgl = False
-            if screen.display.model in ["nanox", "nanosp"]:
+            if is_nano(screen.display.model):
                 self.ocr.analyze_bitmap(data, True)
             if tag != SephTag.BAGL_DRAW_BITMAP:
                 self.socket_helper.send_packet(SephTag.DISPLAY_PROCESSED_EVENT)
@@ -517,8 +518,7 @@ class SeProxyHal(IODevice):
             # NBGL serialized events are not enabled in the targets libshared.
             # However, speculos has the capability to parse them, and could exploit them
             # in the future.
-            is_stax = self.model == "stax"
-            event = deserialize_nbgl_bytes(is_stax, data)
+            event = deserialize_nbgl_bytes(self.model, data)
             self.logger.info(event)
 
         elif tag == SephTag.NBGL_DRAW_RECT:

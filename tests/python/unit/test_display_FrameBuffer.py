@@ -56,3 +56,20 @@ def test_public_screenshot_keeps_the_latest_frame_under_concurrent_reads():
 
     if fb.get_public_screenshot() != b"new":
         raise AssertionError("An older frame overwrote the latest public screenshot")
+
+
+@pytest.mark.parametrize(
+    ("model", "color", "expected"),
+    [
+        ("nanox", 0x000000, 0x000000),
+        ("nanosp", 0xFFFFFF, 0xDDDDDD),
+        ("apex_p", 0x000000, 0x000000),
+        ("apex_p", 0x555555, 0xFFFFFF),
+        ("stax", 0x555555, 0x555555),
+        ("flex", 0xEEEEEE, 0xEEEEEE),
+    ],
+)
+def test_check_color_returns_a_color_of_the_screen(model, color, expected):
+    result = FrameBuffer(model).check_color(color)
+    if result != expected:
+        raise AssertionError(f"Unexpected color {result:#x}")

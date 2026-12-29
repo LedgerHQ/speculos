@@ -120,8 +120,6 @@ unsigned long sys_nbgl_front_draw_img_file(nbgl_area_t *area, uint8_t *buffer,
                                            nbgl_color_map_t colorMap,
                                            uint8_t *optional_uzlib_work_buffer);
 
-unsigned long sys_nbgl_get_font(unsigned int fontId);
-
 unsigned long sys_nbgl_screen_reinit(void);
 
 unsigned long sys_nbgl_front_draw_img_rle(nbgl_area_t *area, uint8_t *buffer,

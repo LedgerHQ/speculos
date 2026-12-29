@@ -76,37 +76,8 @@ static void check_2(TestCtx_t *ctx)
                    32);
 }
 
-static void test_endorsement_api_level_22(void **state __attribute__((unused)))
-{
-  TestCtx_t ctx = { 0 };
-  init_environment();
-
-  assert_int_equal(0, sys_os_endorsement_get_public_key_new(
-                          1, ctx.raw_endorsement_pubkey, &ctx.pubkey_len));
-  check_1(&ctx);
-  assert_int_equal(0, sys_os_endorsement_get_public_key_certificate_new(
-                          1, ctx.endorsement_sig, &ctx.endorsement_sig_len));
-  assert_int_equal(sys_cx_ecdsa_verify(&ctx.blue_owner_endorsement_pubkey,
-                                       CX_LAST, CX_SHA256, ctx.hash,
-                                       sizeof(ctx.hash), ctx.endorsement_sig,
-                                       ctx.endorsement_sig_len),
-                   1);
-
-  assert_int_equal(sys_os_endorsement_get_code_hash(ctx.code_hash), 32);
-
-  check_2(&ctx);
-
-  ctx.endorsement_key1_sig_len = sys_os_endorsement_key1_sign_data(
-      nonce, sizeof(nonce), ctx.endorsement_key1_sig);
-  assert_int_equal(sys_cx_ecdsa_verify(&ctx.endorsement_pubkey, CX_LAST,
-                                       CX_SHA256, ctx.hash, sizeof(ctx.hash),
-                                       ctx.endorsement_key1_sig,
-                                       ctx.endorsement_key1_sig_len),
-                   1);
-};
-
-static void test_endorsement_after_api_level_22(void **state
-                                                __attribute__((unused)))
+static void test_endorsement_before_api_level_26(void **state
+                                                 __attribute__((unused)))
 {
   TestCtx_t ctx = { 0 };
 
@@ -190,8 +161,7 @@ int main(void)
 {
   // clang-format off
   const struct CMUnitTest tests[] = {
-    cmocka_unit_test(test_endorsement_api_level_22),
-    cmocka_unit_test(test_endorsement_after_api_level_22),
+    cmocka_unit_test(test_endorsement_before_api_level_26),
     cmocka_unit_test(test_endorsement_after_api_level_25)
   };
   // clang-format on

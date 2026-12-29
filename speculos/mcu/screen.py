@@ -20,7 +20,7 @@ from .display import (
     IODevice,
 )
 from .readerror import ReadError
-from .struct import MODELS, DisplayArgs, Pixel, ServerArgs
+from .struct import MODELS, DisplayArgs, Pixel, ServerArgs, is_nano
 from .vnc import VNC
 
 
@@ -312,7 +312,7 @@ class Screen(Display):
             # Ignore unhandled events
             return
 
-        if self._display_args.model.startswith("nano"):
+        if is_nano(self._display_args.model):
             # Forward the event to seph
             kl = KEYS_BINDINGS[self._display_args.model].keys[key]
             for k in kl:

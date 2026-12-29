@@ -20,6 +20,7 @@ from .display import FrameBuffer, GraphicLibrary
 
 # This is a copy - original version is in the SDK (tools/rle_custom.py)
 from .rle_custom import RLECustom
+from .struct import MODELS, is_nano
 
 
 class NbglColor(IntEnum):
@@ -84,7 +85,7 @@ class NBGL(GraphicLibrary):
         area = nbgl_area_t.parse(data)
         self.__assert_area(area)
         # for an unknown reason, partial refreshes are not supported on NanoSP and NanoX
-        if self.model.startswith("nano"):
+        if is_nano(self.model):
             area.x0 = 0
             area.y0 = 0
             area.width = self.SCREEN_WIDTH
@@ -116,21 +117,25 @@ class NBGL(GraphicLibrary):
 
         front_color = NBGL.to_screen_color(color, 2)
 
-        if self.model == "stax" or self.model == "flex" or color == 0 or color == 3:
+        has_grays = len(MODELS[self.model].colors) > 2
+        if has_grays or color in (NbglColor.BLACK, NbglColor.WHITE):
             self.fb.draw_rect(area.x0, area.y0, area.width, area.height, front_color)
         else:
-            # APEX and gray color
+            # Gray is rendered with black dots on black and white screens
             # if vertical line
             if area.width == 1:
                 for y in range(area.y0, area.y0 + area.height):
                     if ((y - area.y0) % 3) == dotStartIndex:
-                        self.fb.draw_point(area.x0, y, NBGL.to_screen_color(0, 2))
+                        self.fb.draw_point(area.x0, y, NBGL.to_screen_color(NbglColor.BLACK, 2))
 
             # if horizontal line
             elif area.height == 1:
                 for x in range(area.x0, area.x0 + area.width):
                     if ((x - area.x0) % 3) == dotStartIndex:
-                        self.fb.draw_point(x, area.y0, NBGL.to_screen_color(0, 2))
+                        self.fb.draw_point(x, area.y0, NBGL.to_screen_color(NbglColor.BLACK, 2))
+
+            else:
+                self.logger.warning("Gray line of %dx%d pixels not drawn", area.width, area.height)
 
     @staticmethod
     @cache

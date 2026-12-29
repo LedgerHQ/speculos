@@ -795,55 +795,6 @@ error:
   return NULL;
 }
 
-static int load_fonts(char *fonts_path)
-{
-  int fd = open(fonts_path, O_RDONLY);
-  if (fd == -1) {
-    warnx("failed to open \"%s\"", fonts_path);
-    return -1;
-  }
-
-  int load_size = lseek(fd, 0, SEEK_END);
-  lseek(fd, 0L, SEEK_SET);
-
-  fprintf(stderr, "[*] loading fonts from \"%s\" (%d)\n", fonts_path,
-          load_size);
-
-  int flags = MAP_PRIVATE | MAP_FIXED;
-  int prot = PROT_READ;
-  int load_addr = 0;
-
-  switch (hw_model) {
-  case MODEL_STAX:
-    load_addr = STAX_FONTS_ARRAY_ADDR;
-    break;
-  case MODEL_FLEX:
-    load_addr = FLEX_FONTS_ARRAY_ADDR;
-    break;
-  case MODEL_NANO_SP:
-    load_addr = NANOSP_FONTS_ARRAY_ADDR;
-    break;
-  case MODEL_NANO_X:
-    load_addr = NANOX_FONTS_ARRAY_ADDR;
-    break;
-  case MODEL_APEX_P:
-    load_addr = APEX_P_FONTS_ARRAY_ADDR;
-    break;
-  default:
-    warnx("hw_model %u not supported", hw_model);
-    return -1;
-  }
-
-  void *p = mmap((void *)load_addr, load_size, prot, flags, fd, 0);
-
-  if (p == MAP_FAILED) {
-    warn("mmap fonts");
-    close(fd);
-    return -1;
-  }
-  return 0;
-}
-
 static int load_cxlib(char *cxlib_args)
 {
   char *cxlib_path = strdup(cxlib_args);
@@ -940,11 +891,9 @@ static int run_app(char *name, unsigned long *parameters)
     stack_end = LOAD_RAM_ADDR;
   }
   stack_start = stack_end + app->elf.stack_size + stack_shift;
-  if (g_api_level >= 23) {
-    // initialize shared library PIC
-    pic_init = (pic_init_t)pic_init_addr;
-    pic_init(LOAD_ADDR, (void *)LOAD_RAM_ADDR);
-  }
+  // initialize shared library PIC
+  pic_init = (pic_init_t)pic_init_addr;
+  pic_init(LOAD_ADDR, (void *)LOAD_RAM_ADDR);
 
   asm volatile("mov r0, %2\n"
                "mov r9, %1\n"
@@ -1066,7 +1015,7 @@ static void usage(char *argv0)
   fprintf(stderr, "\n\
   -m <model>:           Optional string representing the device model being emula-\n\
                         ted. Currently supports \"nanosp\", \"nanox\", \"stax\", \"flex\" and \"apex_p\".\n\
-  -a <api_level>:       A string representing the SDK api level to be used, like \"22\".\n\
+  -a <api_level>:       A string representing the SDK api level to be used, like \"26\".\n\
   -G:                   Place a guard page below the main app stack.\n");
   exit(EXIT_FAILURE);
 }
@@ -1074,7 +1023,6 @@ static void usage(char *argv0)
 int main(int argc, char *argv[])
 {
   char *cxlib_path = NULL;
-  char *fonts_path = NULL;
 
   int opt;
 
@@ -1084,11 +1032,8 @@ int main(int argc, char *argv[])
 
   fprintf(stderr, "[*] speculos launcher revision: " GIT_REVISION "\n");
 
-  while ((opt = getopt(argc, argv, "c:tr:s:m:k:a:f:pl:G")) != -1) {
+  while ((opt = getopt(argc, argv, "c:tr:s:m:k:a:pl:G")) != -1) {
     switch (opt) {
-    case 'f':
-      fonts_path = optarg;
-      break;
     case 'c':
       cxlib_path = optarg;
       break;
@@ -1161,12 +1106,6 @@ int main(int argc, char *argv[])
   }
 
   init_environment();
-
-  if (fonts_path) {
-    if (load_fonts(fonts_path) != 0) {
-      return 1;
-    }
-  }
 
   if (setup_signals() != 0) {
     return 1;

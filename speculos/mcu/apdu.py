@@ -22,7 +22,7 @@ class ApduServer(IODevice):
         self.client: ApduClient | None = None
 
         try:
-            self.socket.bind((host, port))  # lgtm [py/bind-socket-all-network-interfaces]
+            self.socket.bind((host, port))
             self.socket.listen()
         except OSError as err:
             if err.errno == errno.EADDRINUSE:

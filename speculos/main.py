@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from elftools.elf.elffile import ELFFile
 from ledgered.binary import LedgerBinaryApp
+from ledgered.devices import Devices
 from mnemonic import mnemonic
 
 from .api import ApiRunner, EventsBroadcaster
@@ -25,7 +26,7 @@ from .mcu import automation, display, seproxyhal
 from .mcu.automation_server import AutomationClient, AutomationServer
 from .mcu.button_tcp import FakeButton
 from .mcu.finger_tcp import FakeFinger
-from .mcu.struct import DisplayArgs, ServerArgs
+from .mcu.struct import DisplayArgs, ServerArgs, is_nano
 from .mcu.transport import TransportType
 from .mcu.vnc import VNC
 from .observer import BroadcastInterface
@@ -56,6 +57,8 @@ class ElfInfo:
 
 
 BOLOS_TAG_DERIVEPATH = 0x04
+
+FIRST_SUPPORTED_API_LEVEL = 24
 
 DEFAULT_SEED = (
     "glory promote mansion idle axis finger extra february uncover one trip resource lawn turtle enact "
@@ -89,6 +92,27 @@ def get_flash_load_size(segments, text_seg):
         if offset > 0 and offset == seg["p_vaddr"] - text_seg["p_vaddr"]:
             size = max(size, offset + seg["p_filesz"])
     return size
+
+
+def get_elf_model(binary: LedgerBinaryApp, path: str) -> str:
+    """Return the device model an app was built for."""
+    target = binary.sections.target
+    if target is None:
+        logger.error(f"Device model not detected from {path}")
+        sys.exit(1)
+    try:
+        model = Devices.get_by_name(target).name
+    except KeyError:
+        model = target
+    if model not in display.MODELS:
+        logger.error(f"Unsupported model '{model}' in {path}")
+        sys.exit(1)
+    return model
+
+
+def get_elf_api_level(binary: LedgerBinaryApp) -> int:
+    """Return the API level an app was built for, 0 being the SDK master branch or an unknown level."""
+    return int(binary.sections.api_level or 0)
 
 
 def get_elf_infos(app_path, use_bagl, args):
@@ -137,8 +161,7 @@ def get_elf_infos(app_path, use_bagl, args):
         if svc_cx_call_symbol is not None:
             ei.svc_cx_call_addr = svc_cx_call_symbol[0]["st_value"] & (~1)
         # Check where are located fonts in .elf file (LNX/LNS+ with BAGL only)
-        # (on apps using NBGL, fonts are loaded from a known location: STAX_FONTS_ARRAY_ADDR,
-        #  FLEX_FONTS_ARRAY_ADDR, NANOX_FONTS_ARRAY_ADDR or NANOSP_FONTS_ARRAY_ADDR)
+        # (on apps using NBGL, fonts are located in the shared lib)
         bagl_fonts_symbol = symtab_section.get_symbol_by_name("C_bagl_fonts")
         if bagl_fonts_symbol is not None:
             ei.fonts_addr = bagl_fonts_symbol[0]["st_value"]
@@ -206,16 +229,12 @@ def get_elf_infos(app_path, use_bagl, args):
     return ei
 
 
-def get_sharedlib_infos(app_path, apiLevel):
+def get_sharedlib_infos(app_path):
     ei = ElfInfo()
     with open(app_path, "rb") as fp:
         elf = ELFFile(fp)
         text_section = elf.get_section_by_name(".text")
-        # The name of the section is shram, starting at API Level 23
-        if apiLevel is None or int(apiLevel) < 23:
-            sharedram_section = elf.get_section_by_name(".cxram")
-        else:
-            sharedram_section = elf.get_section_by_name(".shram")
+        sharedram_section = elf.get_section_by_name(".shram")
         ei.text_offset = text_section["sh_offset"]
         ei.text_size = text_section["sh_size"]
         ei.text_addr = text_section["sh_addr"]
@@ -231,10 +250,8 @@ def get_sharedlib_infos(app_path, apiLevel):
             svc_cx_call_symbol = symtab_section.get_symbol_by_name("SVC_cx_call")
             if svc_cx_call_symbol is not None:
                 ei.svc_cx_call_addr = svc_cx_call_symbol[0]["st_value"] & (~1)
-        # At API Level 23, fonts are stored in shared elf, in C_nbgl_fonts variable
-        if apiLevel is not None and int(apiLevel) >= 23:
-            symtab = elf.get_section_by_name(".symtab")
-            nbgl_fonts_symbol = symtab.get_symbol_by_name("C_nbgl_fonts")
+            # Fonts are stored in shared elf, in C_nbgl_fonts variable
+            nbgl_fonts_symbol = symtab_section.get_symbol_by_name("C_nbgl_fonts")
             if nbgl_fonts_symbol is not None:
                 ei.fonts_addr = nbgl_fonts_symbol[0]["st_value"]
                 ei.fonts_size = nbgl_fonts_symbol[0]["st_size"]
@@ -244,8 +261,8 @@ def get_sharedlib_infos(app_path, apiLevel):
                 )
             else:
                 logger.info("Disabling OCR.")
-            # At API Level >= 23, a function called pic_init() needs to be retrieved
-            pic_init_symbol = symtab.get_symbol_by_name("pic_init")
+            # The pic_init() function initializes the PIC of the shared lib
+            pic_init_symbol = symtab_section.get_symbol_by_name("pic_init")
             if pic_init_symbol is not None:
                 ei.pic_init_addr = pic_init_symbol[0]["st_value"]
 
@@ -270,17 +287,11 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
     if args.pki_prod:
         argv += ["-p"]
 
-    fonts_addr = 0
-    fonts_size = 0
-
-    # load shared lib only if available for the specified api level
-    if int(args.apiLevel) < 23:
-        sharedlib_filepath = f"cxlib/{args.model}-api-level-cx-{args.apiLevel}.elf"
-    else:
-        sharedlib_filepath = f"sharedlib/{args.model}-api-level-shared-{args.apiLevel}.elf"
+    # the shared lib of the specified api level is mandatory
+    sharedlib_filepath = f"sharedlib/{args.model}-api-level-shared-{args.apiLevel}.elf"
     sharedlib = str(resources.files(__package__) / sharedlib_filepath)
     if os.path.exists(sharedlib):
-        sharedlib_ei = get_sharedlib_infos(sharedlib, args.apiLevel)
+        sharedlib_ei = get_sharedlib_infos(sharedlib)
         sharedlib_args = f"{sharedlib}:{sharedlib_ei.text_offset:#x}"
         sharedlib_args += f":{sharedlib_ei.text_size:#x}"
         sharedlib_args += f":{sharedlib_ei.text_addr:#x}"
@@ -290,17 +301,12 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
         sharedlib_args += f":{sharedlib_ei.svc_call_addr:#x}"
         sharedlib_args += f":{sharedlib_ei.svc_cx_call_addr:#x}"
         argv += ["-c", sharedlib_args]
-        fonts_addr = sharedlib_ei.fonts_addr
-        fonts_size = sharedlib_ei.fonts_size
+    elif args.apiLevel < FIRST_SUPPORTED_API_LEVEL:
+        logger.error(f"API level {args.apiLevel} is no longer supported, please rebuild the app with a more recent SDK")
+        sys.exit(1)
     else:
-        sharedlib_ei = None
-        logger.warn(f"Shared lib {sharedlib_filepath} not found")
-
-    only_bagl = True
-    # 'bagl' is the default value of the binary.sections.sdk_graphics. We need to
-    # manage the cases where it is NOT 'bagl' but the section does not exists yet
-    if args.model in ["stax", "flex"]:
-        only_bagl = False
+        logger.error(f"API level {args.apiLevel} is not supported on {args.model}: {sharedlib_filepath} not found")
+        sys.exit(1)
 
     extra_ram = ""
     app_path = getattr(args, "app.elf")
@@ -308,21 +314,10 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
         name, lib_path = lib.split(":")
         binary = LedgerBinaryApp(lib_path)
         use_bagl = binary.sections.sdk_graphics == "bagl"
-        if not use_bagl:
-            only_bagl = False
         ei = get_elf_infos(lib_path, use_bagl, args)
 
-        # If the application has been linked with 'C_bagl_fonts' symbol,
-        # then use the fonts in the .ELF file (except for touch devices).
-        if ei.fonts_addr != 0 and args.model not in ["stax", "flex"]:
-            fonts_addr = ei.fonts_addr
-            fonts_size = ei.fonts_size
-        elif sharedlib_ei and sharedlib_ei.fonts_addr != 0 and not use_bagl:
-            fonts_addr = sharedlib_ei.fonts_addr
-            fonts_size = sharedlib_ei.fonts_size
-        else:
-            fonts_addr = 0
-            fonts_size = 0
+        # BAGL fonts are in the app itself, NBGL ones in the shared lib
+        fonts_ei = ei if use_bagl else sharedlib_ei
         # Since binaries loaded as libs could also declare extra RAM page(s), collect them all
         if (ei.ram_addr, ei.ram_size) != (0, 0):
             arg = f"{ei.ram_addr:#x}:{ei.ram_size:#x}"
@@ -334,7 +329,7 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
         lib_arg += f":{ei.stack_addr:#x}:{ei.stack_size:#x}"
         lib_arg += f":{ei.stack_limit:#x}:{ei.stack_canary_addr:#x}:{ei.svc_call_addr:#x}"
         lib_arg += f":{ei.svc_cx_call_addr:#x}:{ei.text_addr:#x}"
-        lib_arg += f":{fonts_addr:#x}:{fonts_size:#x}"
+        lib_arg += f":{fonts_ei.fonts_addr:#x}:{fonts_ei.fonts_size:#x}"
         lib_arg += f":{ei.app_nvram_addr:#x}:{ei.app_nvram_size:#x}"
         lib_arg += f":{1 if args.load_nvram else 0}"
         lib_arg += f":{1 if args.save_nvram else 0}"
@@ -346,15 +341,6 @@ def run_qemu(s1: socket.socket, s2: socket.socket, args: argparse.Namespace) -> 
             lib_arg += ":0"
         argv.append(lib_arg)
 
-    # for NBGL apps, fonts binary file is mandatory before API Level 23
-    if not only_bagl and int(args.apiLevel) < 23:
-        fonts_filepath = f"fonts/{args.model}-fonts-{args.apiLevel}.bin"
-        fonts = str(resources.files(__package__) / fonts_filepath)
-        if os.path.exists(fonts):
-            argv += ["-f", fonts]
-        else:
-            logger.error(f"Fonts {fonts_filepath} not found")
-            sys.exit(1)
     # retrieve app_flags from a dedicated section in app.elf
     binary = LedgerBinaryApp(app_path)
     app_flags = binary.sections.app_flags
@@ -455,7 +441,12 @@ def main(prog=None) -> int:
         default="",
         help="32B in hex format, will be used as the private attestation key",
     )
-    parser.add_argument("-a", "--apiLevel", type=str, help="Api level")
+    parser.add_argument(
+        "-a",
+        "--apiLevel",
+        type=int,
+        help="API level, only needed when the app is built from the SDK master branch (API level 0)",
+    )
     parser.add_argument(
         "-l",
         "--library",
@@ -471,7 +462,11 @@ def main(prog=None) -> int:
         action="append",
         help="Configure the logger levels (eg. usb:DEBUG), can be specified multiple times",
     )
-    parser.add_argument("-m", "--model", choices=list(display.MODELS.keys()))
+    parser.add_argument(
+        "-m",
+        "--model",
+        help="DEPRECATED and ignored, the device model is detected from the app elf",
+    )
     parser.add_argument(
         "-s",
         "--seed",
@@ -488,13 +483,13 @@ def main(prog=None) -> int:
     parser.add_argument(
         "-u",
         "--usb",
-        default="hid",
-        help="Configure the USB transport protocol, either HID (default) or U2F (DEPRECATED, use `--transport` instead)",
+        type=str.upper,
+        choices=("HID", "U2F", "NFC"),
+        help="Configure the transport protocol (DEPRECATED, use `--transport` instead)",
     )
     parser.add_argument(
         "-T",
         "--transport",
-        default=None,
         choices=("HID", "U2F", "NFC"),
         help="Configure the transport protocol: HID (default), U2F or NFC.",
     )
@@ -575,31 +570,23 @@ def main(prog=None) -> int:
         parser.prog = prog
     args = parser.parse_args()
 
-    if args.model:
-        args.model = args.model.lower()
-
     # Initialize root logging level and handlers and module specific level if requested in command line
     setup_logging(args)
 
-    # Init model and api_level if not specified from app elf metadata
+    # Init model, and api_level if not specified, from app elf metadata
     app_path = getattr(args, "app.elf")
     binary = LedgerBinaryApp(app_path)
-    if not args.model:
-        if binary.sections.target is None:
-            logger.error("Device model not detected from elf. Then it must be specified")
-            sys.exit(1)
-        args.model = "nanosp" if binary.sections.target == "nanos2" else binary.sections.target
-        logger.warning(f"Device model detected from metadata: {args.model}")
+    if args.model:
+        logger.warning("--model is deprecated and ignored, the device model is detected from the app elf")
+    args.model = get_elf_model(binary, app_path)
+    logger.warning(f"Device model detected from metadata: {args.model}")
 
     if not args.apiLevel:
-        if binary.sections.api_level is not None:
-            args.apiLevel = binary.sections.api_level
-            logger.warning(f"Api level detected from metadata: {args.apiLevel}")
-
-    # Check args.apiLevel, 0 is an invalid value
-    if args.apiLevel == "0":
-        logger.error(f"Invalid api_level {args.apiLevel}")
-        sys.exit(1)
+        args.apiLevel = get_elf_api_level(binary)
+        if args.apiLevel == 0:
+            logger.error("API level not detected from elf, please specify it with --apiLevel")
+            sys.exit(1)
+        logger.warning(f"Api level detected from metadata: {args.apiLevel}")
 
     # Set SPECULOS_DETECTED_APPNAME env variable for proper emulation.
     # See sys_os_registry_get_current_app_tag() for corresponding usage.
@@ -638,23 +625,23 @@ def main(prog=None) -> int:
     for path in [app_path] + [x.split(":")[1] for x in args.library]:
         binary = LedgerBinaryApp(path)
 
-        elf_model = ("nanosp" if binary.sections.target == "nanos2" else binary.sections.target) or args.model
+        elf_model = get_elf_model(binary, path)
         if args.model != elf_model:
             logger.error(f"Invalid model in {path} ({elf_model} vs {args.model})")
             sys.exit(1)
 
-        elf_api_level = binary.sections.api_level or "0"
+        elf_api_level = get_elf_api_level(binary)
         # Check args.apiLevel against elf api level. If elf api level == 0 (SDK master
         # reserved value) ignore it.
-        if elf_api_level != "0" and args.apiLevel != elf_api_level:
-            logger.error(f"Invalid api_level in {path} ({elf_api_level} vs {args.apiLevel})")
+        if elf_api_level != 0 and args.apiLevel != elf_api_level:
+            logger.error(f"API level {args.apiLevel} does not match the one of {path} ({elf_api_level})")
             sys.exit(1)
 
     rendering = seproxyhal.RENDER_METHOD.FLUSHED
     if args.progressive:
         rendering = seproxyhal.RENDER_METHOD.PROGRESSIVE
 
-    if args.display == "text" and args.model not in ["nanox", "nanosp"]:
+    if args.display == "text" and not is_nano(args.model):
         logger.error(f"unsupported model '{args.model}' with argument --display text")
         sys.exit(1)
 
@@ -718,10 +705,9 @@ def main(prog=None) -> int:
     s1.close()
 
     # The `--transport` argument takes precedence over `--usb`
-    if args.transport is not None:
-        transport_type = TransportType[args.transport]
-    else:
-        transport_type = TransportType[args.usb.upper()]
+    if args.usb:
+        logger.warning("--usb is deprecated, please use --transport instead")
+    transport_type = TransportType[args.transport or args.usb or "HID"]
 
     apdu = apdu_server.ApduServer(host="0.0.0.0", port=args.apdu_port)  # noqa: S104
     seph = seproxyhal.SeProxyHal(
@@ -751,8 +737,7 @@ def main(prog=None) -> int:
 
     zoom = args.zoom
     if zoom is None:
-        default_zoom = {"nanox": 2, "nanosp": 2, "stax": 1, "flex": 1, "apex_p": 1}
-        zoom = default_zoom.get(args.model)
+        zoom = display.MODELS[args.model].default_zoom
 
     x, y = None, None
     if args.xy:
